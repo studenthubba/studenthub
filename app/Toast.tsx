@@ -26,6 +26,7 @@ export default function Toast({ message, type = "success", onClose }: ToastProps
 
   return (
     <div
+      className="toast-mobile"
       style={{
         position: "fixed",
         top: "90px",

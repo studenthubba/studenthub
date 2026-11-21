@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
+import Header from "../Header";
 
-export default function PosloviPage() {
+export default function StanoviPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [oglasi, setOglasi] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -16,7 +17,7 @@ export default function PosloviPage() {
         .from("oglas")
         .select("*")
         .eq("status", "aktivan")
-        .eq("tip", "posao")
+        .eq("tip", "stan")
         .order("datum_objave", { ascending: false });
 
       if (data) setOglasi(data);
@@ -35,56 +36,35 @@ export default function PosloviPage() {
         <div className="shape shape-3"></div>
       </div>
 
-      <nav className="top-nav" style={{ display: "block" }}>
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon"><i className="fa-solid fa-graduation-cap"></i></div>
-            <div className="logo-text"><h1>StudentHub</h1></div>
-          </div>
-          <div className="nav-links">
-            <Link href="/">Početna</Link>
-            <Link href="/stanovi">Stanovi</Link>
-            <Link href="/poslovi" className="active">Poslovi</Link>
-            <Link href="/skripte">Skripte</Link>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link href="/dodaj" className="btn-icon" title="Dodaj oglas"><i className="fa-solid fa-plus"></i></Link>
-            <Link href="/korpa" className="btn-icon" title="Korpa"><i className="fa-solid fa-cart-shopping"></i></Link>
-            <Link href="/poruke" className="btn-icon" title="Poruke"><i className="fa-solid fa-comment-dots"></i></Link>
-            <Link href="/profil" className="btn-icon" title="Profil i postavke"><i className="fa-solid fa-gear"></i></Link>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       <main className="main-content" style={{ padding: "20px", maxWidth: "1200px", margin: "0 auto", paddingBottom: "100px", paddingTop: "100px" }}>
         <section style={{ marginBottom: "40px" }}>
           <div style={{ marginBottom: "25px" }}>
             <h2 style={{ fontSize: "32px", marginBottom: "10px", background: "linear-gradient(to right, #fff, #B0B0C0)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-              Pronađi posao ili praksu
+              Pronađi svoj novi dom
             </h2>
-            <p style={{ color: "var(--text-gray)", fontSize: "16px" }}>Honorarni poslovi, prakse i studentski poslovi na jednom mjestu.</p>
+            <p style={{ color: "var(--text-gray)", fontSize: "16px" }}>Najbolji stanovi u tvom gradu.</p>
           </div>
           
           <div style={{ position: "relative", display: "flex", alignItems: "center", background: "var(--glass-bg)", backdropFilter: "var(--glass-blur)", border: "1px solid var(--glass-border)", borderRadius: "16px", padding: "5px", maxWidth: "700px", boxShadow: "var(--glass-shadow)" }}>
             <i className="fa-solid fa-magnifying-glass" style={{ position: "absolute", left: "20px", color: "var(--text-gray)" }}></i>
-            <input type="text" placeholder="Pretraži po poziciji, firmi, lokaciji..." style={{ width: "100%", background: "transparent", border: "none", padding: "15px 15px 15px 50px", color: "white", fontSize: "15px", outline: "none" }} />
+            <input type="text" placeholder="Pretraži po lokaciji..." style={{ width: "100%", background: "transparent", border: "none", padding: "15px 15px 15px 50px", color: "white", fontSize: "15px", outline: "none" }} />
             <button style={{ background: "var(--primary-orange)", color: "white", border: "none", padding: "12px 25px", borderRadius: "12px", fontWeight: "600", cursor: "pointer" }}>Pretraži</button>
           </div>
         </section>
 
         <section>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "25px" }}>
-            <h2 style={{ fontSize: "24px", fontWeight: "600", color: "white" }}>Dostupni poslovi</h2>
-            <span style={{ color: "var(--primary-orange)", fontSize: "14px", fontWeight: "500" }}>Prikazano {oglasi.length} poslova</span>
+            <h2 style={{ fontSize: "24px", fontWeight: "600", color: "white" }}>Dostupni stanovi</h2>
+            <span style={{ color: "var(--primary-orange)", fontSize: "14px", fontWeight: "500" }}>Prikazano {oglasi.length} stanova</span>
           </div>
 
           {oglasi.length === 0 ? (
             <div style={{ textAlign: "center", padding: "50px", color: "var(--text-gray)" }}>
               <i className="fa-solid fa-folder-open" style={{ fontSize: "50px", marginBottom: "20px", color: "var(--primary-orange)" }}></i>
-              <h3 style={{ fontSize: "20px", color: "white" }}>Nema dostupnih poslova.</h3>
-              <p>Budi prvi koji će objaviti posao!</p>
+              <h3 style={{ fontSize: "20px", color: "white" }}>Nema dostupnih stanova.</h3>
+              <p>Budi prvi koji će objaviti stan!</p>
             </div>
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "25px" }}>
@@ -92,7 +72,7 @@ export default function PosloviPage() {
                 <Link key={oglas.id} href={`/oglas/${oglas.id}`} style={{ display: "block", background: "var(--glass-bg)", backdropFilter: "var(--glass-blur)", borderRadius: "24px", padding: "25px", border: "1px solid var(--glass-border)", textDecoration: "none", color: "inherit", transition: "var(--transition)", boxShadow: "var(--glass-shadow)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "20px" }}>
                     <div style={{ width: "60px", height: "60px", background: "rgba(255, 87, 34, 0.15)", border: "1px solid rgba(255, 87, 34, 0.3)", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "24px", color: "var(--primary-orange)" }}>
-                      <i className="fa-solid fa-laptop-code"></i>
+                      <i className="fa-solid fa-building"></i>
                     </div>
                   </div>
                   <div>

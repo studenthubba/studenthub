@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import Header from "../Header";
 
 export default function PorukePage() {
   const [poruke, setPoruke] = useState([
@@ -71,43 +72,7 @@ export default function PorukePage() {
         <div className="shape shape-3"></div>
       </div>
 
-      {/* NAVIGACIJA */}
-      <nav className="top-nav" style={{ display: "block" }}>
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon">
-              <i className="fa-solid fa-graduation-cap"></i>
-            </div>
-            <div className="logo-text">
-              <h1>StudentHub</h1>
-            </div>
-          </div>
-          <div className="nav-links">
-            <Link href="/">Početna</Link>
-            <a href="#">Stanovi</a>
-            <a href="#">Poslovi</a>
-            <a href="#">Skripte</a>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link
-              href="/poruke"
-              className="btn-icon"
-              title="Poruke"
-              style={{
-                color: "var(--primary-orange)",
-                borderColor: "var(--primary-orange)",
-              }}
-            >
-              <i className="fa-solid fa-comment-dots"></i>
-            </Link>
-            <Link href="/profil" className="btn-icon" title="Profil i postavke">
-              <i className="fa-solid fa-gear"></i>
-            </Link>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       {/* GLAVNI SADRŽAJ */}
       <main

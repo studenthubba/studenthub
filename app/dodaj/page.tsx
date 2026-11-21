@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Toast from "../Toast"; // NOVO
+import Header from "../Header";
 
 export default function DodajOglasPage() {
   const [loading, setLoading] = useState(false);
@@ -113,29 +114,7 @@ export default function DodajOglasPage() {
       {/* TOAST NOTIFIKACIJA */}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      <nav className="top-nav" style={{ display: "block" }}>
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon"><i className="fa-solid fa-graduation-cap"></i></div>
-            <div className="logo-text"><h1>StudentHub</h1></div>
-          </div>
-          <div className="nav-links">
-            <Link href="/">Početna</Link>
-            <Link href="/stanovi">Stanovi</Link>
-            <Link href="/poslovi">Poslovi</Link>
-            <Link href="/skripte">Skripte</Link>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link href="/dodaj" className="btn-icon" title="Dodaj oglas" style={{ color: "var(--primary-orange)", borderColor: "var(--primary-orange)" }}>
-              <i className="fa-solid fa-plus"></i>
-            </Link>
-            <Link href="/poruke" className="btn-icon" title="Poruke"><i className="fa-solid fa-comment-dots"></i></Link>
-            <Link href="/profil" className="btn-icon" title="Profil i postavke"><i className="fa-solid fa-gear"></i></Link>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       <main className="main-content" style={{ padding: "20px", maxWidth: "1200px", margin: "0 auto" }}>
         <div className="hero-section" style={{ textAlign: "center", marginBottom: "30px", marginTop: "20px" }}>

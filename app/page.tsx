@@ -4,11 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../lib/supabase";
 
+
 export default function Home() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [authTab, setAuthTab] = useState<"login" | "register">("login");
-  // NOVO: Stanje za tip naloga
-  const [tipNaloga, setTipNaloga] = useState<"student" | "firma">("student");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,14 +17,14 @@ export default function Home() {
       const { data: { session } } = await supabase.auth.getSession();
       setUser(session?.user || null);
     };
-    
+
     const fetchOglasi = async () => {
       const { data } = await supabase
         .from("oglas")
         .select("*")
         .eq("status", "aktivan")
         .order("datum_objave", { ascending: false })
-        .limit(3); 
+        .limit(3);
 
       if (data) setNajnovijiOglasi(data);
     };
@@ -35,69 +32,6 @@ export default function Home() {
     checkUser();
     fetchOglasi();
   }, [supabase]);
-
-  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const email = (form.elements.namedItem("login-email") as HTMLInputElement).value;
-    const password = (form.elements.namedItem("login-password") as HTMLInputElement).value;
-
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) alert("Greška: " + error.message);
-    else {
-      alert("Uspješno ste prijavljeni!");
-      setIsModalOpen(false);
-      window.location.reload();
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const email = (form.elements.namedItem("reg-email") as HTMLInputElement).value;
-    const password = (form.elements.namedItem("reg-password") as HTMLInputElement).value;
-    const ime = (form.elements.namedItem("reg-ime") as HTMLInputElement).value;
-    const grad = (form.elements.namedItem("reg-grad") as HTMLInputElement).value;
-
-    let prezime = null;
-    let fakultet = null;
-    let godina = null;
-    let pib = null;
-    let adresa = null;
-
-    if (tipNaloga === "student") {
-      prezime = (form.elements.namedItem("reg-prezime") as HTMLInputElement).value;
-      fakultet = (form.elements.namedItem("reg-fakultet") as HTMLSelectElement).value;
-      godina = (form.elements.namedItem("reg-godina") as HTMLSelectElement).value;
-    } else {
-      pib = (form.elements.namedItem("reg-pib") as HTMLInputElement).value;
-      adresa = (form.elements.namedItem("reg-adresa") as HTMLInputElement).value;
-    }
-
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          ime: ime,
-          prezime: prezime,
-          fakultet_id: fakultet,
-          godina_studija: godina,
-          grad: grad,
-          uloga: tipNaloga,
-          pib: pib,
-          adresa: adresa,
-        }
-      }
-    });
-
-    if (error) {
-      alert("Greška: " + error.message);
-    } else {
-      alert("Nalog uspješno napravljen! Provjerite email i kliknite na link za potvrdu, a zatim se prijavite.");
-      setAuthTab("login");
-    }
-  };
 
   return (
     <>
@@ -107,37 +41,6 @@ export default function Home() {
         <div className="shape shape-3"></div>
       </div>
 
-      <nav className="top-nav">
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon"><i className="fa-solid fa-graduation-cap"></i></div>
-            <div className="logo-text"><h1>StudentHub</h1></div>
-          </div>
-          <div className="nav-links">
-            <Link href="/" className="active">Početna</Link>
-            <Link href="/stanovi">Stanovi</Link>
-            <Link href="/poslovi">Poslovi</Link>
-            <Link href="/skripte">Skripte</Link>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link href="/dodaj" className="btn-icon" style={{ display: user ? "flex" : "none" }} title="Dodaj oglas"><i className="fa-solid fa-plus"></i></Link>
-            <Link href="/korpa" className="btn-icon" title="Korpa" style={{ position: "relative" }}><i className="fa-solid fa-cart-shopping"></i></Link>
-            
-            {!user ? (
-              <>
-                <button className="btn-login" onClick={() => { setIsModalOpen(true); setAuthTab("login"); }}>Prijava</button>
-                <button className="btn-register" onClick={() => { setIsModalOpen(true); setAuthTab("register"); }}>Registracija</button>
-              </>
-            ) : (
-              <Link href="/profil" className="btn-icon" style={{ background: "linear-gradient(135deg, var(--gradient-start), var(--gradient-end))", color: "white" }}>
-                {user.user_metadata?.ime?.charAt(0) || "K"}
-              </Link>
-            )}
-          </div>
-        </div>
-      </nav>
 
       <main className="main-content">
         <section className="hero-section">
@@ -171,7 +74,7 @@ export default function Home() {
                 <div className="card-header">
                   <div className="card-img">
                     <i className={`fa-solid ${
-                      oglas.tip === "stan" ? "fa-building" : 
+                      oglas.tip === "stan" ? "fa-building" :
                       oglas.tip === "posao" ? "fa-laptop-code" : "fa-file-code"
                     }`}></i>
                   </div>
@@ -199,111 +102,6 @@ export default function Home() {
           </div>
         </section>
       </main>
-
-      <div className={`modal-overlay ${isModalOpen ? "show" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false); }}>
-        <div className="modal-content">
-          <button className="modal-close" onClick={() => setIsModalOpen(false)}><i className="fa-solid fa-xmark"></i></button>
-          <div className="modal-header">
-            <h2>Dobrodošli na StudentHub</h2>
-            <p>Prijavi se ili napravi novi nalog.</p>
-          </div>
-          
-          <div className="auth-tabs">
-            <button className={`auth-tab ${authTab === "login" ? "active" : ""}`} onClick={() => setAuthTab("login")}>Prijava</button>
-            <button className={`auth-tab ${authTab === "register" ? "active" : ""}`} onClick={() => setAuthTab("register")}>Registracija</button>
-          </div>
-
-          <form onSubmit={handleLogin} className={`auth-form ${authTab === "login" ? "active-form" : ""}`} style={{ display: authTab === "login" ? "block" : "none" }}>
-            <div className="input-group">
-              <label>Email adresa</label>
-              <input type="email" name="login-email" placeholder="tvoj.email@student.ba" required />
-            </div>
-            <div className="input-group">
-              <label>Lozinka</label>
-              <input type="password" name="login-password" placeholder="••••••••" required />
-            </div>
-            <button type="submit" className="btn-submit">Prijavi se</button>
-          </form>
-
-          <form onSubmit={handleRegister} className={`auth-form ${authTab === "register" ? "active-form" : ""}`} style={{ display: authTab === "register" ? "block" : "none" }}>
-            
-            {/* DODATO: IZBOR TIPA NALOGA */}
-            <div className="input-group">
-              <label>Tip naloga</label>
-              <select 
-                value={tipNaloga} 
-                onChange={(e) => setTipNaloga(e.target.value as "student" | "firma")}
-                style={{ width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", padding: "12px 15px", borderRadius: "10px", color: "white", outline: "none", cursor: "pointer" }}
-              >
-                <option value="student">Student</option>
-                <option value="firma">Firma / Poslodavac</option>
-              </select>
-            </div>
-
-            <div className="input-group">
-              <label>{tipNaloga === "firma" ? "Naziv firme" : "Ime"}</label>
-              <input type="text" name="reg-ime" placeholder={tipNaloga === "firma" ? "npr. IT Firma d.o.o." : "Amina"} required />
-            </div>
-
-            {tipNaloga === "student" && (
-              <>
-                <div className="input-group">
-                  <label>Prezime</label>
-                  <input type="text" name="reg-prezime" placeholder="Tadić" required />
-                </div>
-                <div className="input-group">
-                  <label>Fakultet</label>
-                  <select name="reg-fakultet" required defaultValue="">
-                    <option value="" disabled>Izaberi fakultet</option>
-                    <option value="1">Elektrotehnički fakultet (ETF)</option>
-                    <option value="2">Ekonomski fakultet</option>
-                    <option value="3">Pravni fakultet</option>
-                    <option value="4">Medicinski fakultet</option>
-                  </select>
-                </div>
-                <div className="input-group">
-                  <label>Godina studija</label>
-                  <select name="reg-godina" required defaultValue="">
-                    <option value="" disabled>Izaberi godinu</option>
-                    <option value="1">1. godina</option>
-                    <option value="2">2. godina</option>
-                    <option value="3">3. godina</option>
-                    <option value="4">4. godina</option>
-                    <option value="5">Master</option>
-                  </select>
-                </div>
-              </>
-            )}
-
-            {tipNaloga === "firma" && (
-              <>
-                <div className="input-group">
-                  <label>PIB / ID broj</label>
-                  <input type="text" name="reg-pib" placeholder="npr. 123456789" required />
-                </div>
-                <div className="input-group">
-                  <label>Adresa firme</label>
-                  <input type="text" name="reg-adresa" placeholder="npr. Zmaja od Bosne 5, Sarajevo" required />
-                </div>
-              </>
-            )}
-
-            <div className="input-group">
-              <label>Email adresa</label>
-              <input type="email" name="reg-email" placeholder="tvoj.email@student.ba" required />
-            </div>
-            <div className="input-group">
-              <label>Lozinka (min. 6 karaktera)</label>
-              <input type="password" name="reg-password" placeholder="••••••••" required minLength={6} />
-            </div>
-            <div className="input-group">
-              <label>Grad</label>
-              <input type="text" name="reg-grad" placeholder="Sarajevo" required />
-            </div>
-            <button type="submit" className="btn-submit">Napravi nalog</button>
-          </form>
-        </div>
-      </div>
     </>
   );
 }

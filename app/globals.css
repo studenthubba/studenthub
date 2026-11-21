@@ -33,7 +33,7 @@ body {
   overflow-x: hidden;
   position: relative;
   min-height: 100vh;
-  padding-top: 80px; /* OVO JE KLJUČNO ZA RESPONZIVNOST I FIKSNU NAVIGACIJU */
+  padding-top: 80px; /* OVO JE KLJUČNO ZA DESKTOP */
 }
 
 /* =========================================
@@ -98,11 +98,11 @@ body {
    3. GORNJA NAVIGACIJA (WEB) - GLASSMORPHISM
    ========================================= */
 .top-nav {
-  background: rgba(10, 10, 22, 0.7) !important; /* Tamnija, poluprovidna pozadina */
-  backdrop-filter: blur(20px) !important;       /* EFEKAT ZAMAGLJENOG STAKLA */
-  -webkit-backdrop-filter: blur(20px) !important; /* Za Safari */
+  background: rgba(10, 10, 22, 0.7) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
   border-bottom: 1px solid var(--glass-border);
-  position: fixed !important; /* Fiksirano na vrhu */
+  position: fixed !important;
   top: 0 !important;
   left: 0 !important;
   width: 100% !important;
@@ -1178,8 +1178,10 @@ select option {
   .cart-summary {
     position: static;
   }
-} /* =========================================
-   SKELETON LOADER
+}
+
+/* =========================================
+   14. SKELETON LOADER
    ========================================= */
 .skeleton-container {
   display: flex;
@@ -1239,8 +1241,9 @@ select option {
   50% { opacity: 1; }
   100% { opacity: 0.6; }
 }
+
 /* =========================================
-   TOAST ANIMACIJA
+   15. TOAST ANIMACIJA
    ========================================= */
 @keyframes slideInRight {
   from {
@@ -1253,7 +1256,6 @@ select option {
   }
 }
 
-/* Na mobilnom, toast se prikazuje na dnu ekrana (iznad donje navigacije) */
 @media (max-width: 768px) {
   .toast-mobile {
     top: auto !important;
@@ -1261,29 +1263,33 @@ select option {
     right: 10px !important;
     left: 10px !important;
     max-width: none !important;
-  }
-}
-/* =========================================
-   TOAST ANIMACIJA
-   ========================================= */
-@keyframes slideInRight {
-  from {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
   }
 }
 
-/* Na mobilnom, toast se prikazuje na dnu ekrana (iznad donje navigacije) */
-@media (max-width: 768px) {
-  .toast-mobile {
-    top: auto !important;
-    bottom: 90px !important;
-    right: 10px !important;
-    left: 10px !important;
-    max-width: none !important;
+/* =========================================
+16. POPRAVKA ZA MOBILNI (body padding i donja traka)
+   ========================================= */
+@media (max-width: 767px) {
+  body {
+    padding-top: 0 !important;
+    padding-bottom: 82px !important;
+  }
+
+  .mobile-bottom-nav {
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    scrollbar-width: none;
+  }
+
+  .mobile-bottom-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-bottom-nav .nav-item {
+    min-width: 58px;
+    padding: 6px 8px;
+    flex-shrink: 0;
   }
 }

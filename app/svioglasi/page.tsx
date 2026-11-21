@@ -3,9 +3,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
+import Header from "../Header";
 
 export default function SviOglasiPage() {
   const [aktivniFilter, setAktivniFilter] = useState("svi");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [oglasi, setOglasi] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -23,10 +25,10 @@ export default function SviOglasiPage() {
       if (aktivniFilter === "stanovi") query = query.eq("tip", "stan");
       if (aktivniFilter === "poslovi") query = query.eq("tip", "posao");
       if (aktivniFilter === "skripte") query = query.eq("tip", "skripta");
-            // Cimeri nisu oglasi (oni su posebna funkcija), pa ne prikazujemo ništa
+      // Cimeri nisu oglasi (oni su posebna funkcija), pa ne prikazujemo ništa
       if (aktivniFilter === "cimeri") query = query.eq("tip", "nepostojeci_tip");
 
-      const { data, error } = await query.order("datum_objave", {
+      const { data } = await query.order("datum_objave", {
         ascending: false,
       });
 
@@ -60,40 +62,7 @@ export default function SviOglasiPage() {
         <div className="shape shape-3"></div>
       </div>
 
-      <nav className="top-nav" style={{ display: "block" }}>
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon">
-              <i className="fa-solid fa-graduation-cap"></i>
-            </div>
-            <div className="logo-text">
-              <h1>StudentHub</h1>
-            </div>
-          </div>
-          <div className="nav-links">
-            <Link href="/">Početna</Link>
-            <Link href="/stanovi">Stanovi</Link>
-            <Link href="/poslovi">Poslovi</Link>
-            <Link href="/skripte">Skripte</Link>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link href="/dodaj" className="btn-icon" title="Dodaj oglas">
-              <i className="fa-solid fa-plus"></i>
-            </Link>
-            <Link href="/korpa" className="btn-icon" title="Korpa">
-              <i className="fa-solid fa-cart-shopping"></i>
-            </Link>
-            <Link href="/poruke" className="btn-icon" title="Poruke">
-              <i className="fa-solid fa-comment-dots"></i>
-            </Link>
-            <Link href="/profil" className="btn-icon" title="Profil i postavke">
-              <i className="fa-solid fa-gear"></i>
-            </Link>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       <main
         className="main-content"

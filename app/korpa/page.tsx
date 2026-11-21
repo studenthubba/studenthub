@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Header from "../Header";
 
 export default function KorpaPage() {
   // Privremeni podaci za korpu (kasnije idu iz baze)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [korpa, setKorpa] = useState<any[]>([
     {
       id: 1,
@@ -41,65 +43,7 @@ export default function KorpaPage() {
         <div className="shape shape-3"></div>
       </div>
 
-      {/* NAVIGACIJA */}
-      <nav className="top-nav" style={{ display: "block" }}>
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon">
-              <i className="fa-solid fa-graduation-cap"></i>
-            </div>
-            <div className="logo-text">
-              <h1>StudentHub</h1>
-            </div>
-          </div>
-          <div className="nav-links">
-            <Link href="/">Početna</Link>
-            <a href="#">Stanovi</a>
-            <a href="#">Poslovi</a>
-            <a href="#">Skripte</a>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link href="/dodaj" className="btn-icon" title="Dodaj oglas">
-              <i className="fa-solid fa-plus"></i>
-            </Link>
-            <Link
-              href="/korpa"
-              className="btn-icon"
-              title="Korpa"
-              style={{ position: "relative" }}
-            >
-              <i className="fa-solid fa-cart-shopping"></i>
-              <span
-                style={{
-                  position: "absolute",
-                  top: "-5px",
-                  right: "-5px",
-                  background: "var(--primary-orange)",
-                  color: "white",
-                  fontSize: "10px",
-                  fontWeight: "bold",
-                  borderRadius: "50%",
-                  width: "18px",
-                  height: "18px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {korpa.length}
-              </span>
-            </Link>
-            <a href="#" className="btn-icon" title="Poruke">
-              <i className="fa-solid fa-comment-dots"></i>
-            </a>
-            <Link href="/profil" className="btn-icon" title="Profil i postavke">
-              <i className="fa-solid fa-gear"></i>
-            </Link>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       {/* GLAVNI SADRŽAJ */}
       <main

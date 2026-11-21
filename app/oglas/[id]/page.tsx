@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase";
+import Header from "../../Header";
 
 export default function OglasDetaljiPage() {
   const { id } = useParams();
@@ -145,28 +146,7 @@ export default function OglasDetaljiPage() {
         <div className="shape shape-3"></div>
       </div>
 
-      <nav className="top-nav" style={{ display: "block" }}>
-        <div className="nav-container">
-          <div className="logo-area">
-            <div className="logo-icon"><i className="fa-solid fa-graduation-cap"></i></div>
-            <div className="logo-text"><h1>StudentHub</h1></div>
-          </div>
-          <div className="nav-links">
-            <Link href="/">Početna</Link>
-            <Link href="/stanovi">Stanovi</Link>
-            <Link href="/poslovi">Poslovi</Link>
-            <Link href="/skripte">Skripte</Link>
-            <Link href="/cimeri">Cimeri</Link>
-            <Link href="/forum">Forum</Link>
-          </div>
-          <div className="nav-actions">
-            <Link href="/dodaj" className="btn-icon" title="Dodaj oglas"><i className="fa-solid fa-plus"></i></Link>
-            <Link href="/korpa" className="btn-icon" title="Korpa"><i className="fa-solid fa-cart-shopping"></i></Link>
-            <Link href="/poruke" className="btn-icon" title="Poruke"><i className="fa-solid fa-comment-dots"></i></Link>
-            <Link href="/profil" className="btn-icon" title="Profil i postavke"><i className="fa-solid fa-gear"></i></Link>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       <main className="main-content" style={{ padding: "20px", maxWidth: "1000px", margin: "0 auto", paddingTop: "100px", paddingBottom: "100px" }}>
         <Link href="/svioglasi" className="see-all" style={{ marginBottom: "20px", display: "inline-flex" }}>
