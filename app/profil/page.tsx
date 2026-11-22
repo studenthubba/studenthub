@@ -1,16 +1,19 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
-import Header from "../Header";
+import Header from "../Header"; // Dodajemo Header
 
 export default function ProfilPage() {
   const [loading, setLoading] = useState(true);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [profil, setProfil] = useState<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [sacuvani, setSacuvani] = useState<any[]>([]); // NOVO
   
   const supabase = createClient();
   const router = useRouter();
@@ -33,6 +36,25 @@ export default function ProfilPage() {
       if (data) {
         setProfil(data);
         setUser(session.user);
+
+        // NOVO: Uzimamo sačuvane oglase
+        const { data: sacuvaniData } = await supabase
+          .from("sacuvani_oglasi")
+          .select(`
+            id,
+            oglas:oglas_id (
+              id,
+              naslov,
+              cijena,
+              tip,
+              lokacija
+            )
+          `)
+          .eq("korisnik_id", data.id);
+
+        if (sacuvaniData) {
+          setSacuvani(sacuvaniData);
+        }
       }
       setLoading(false);
     };
@@ -45,38 +67,14 @@ export default function ProfilPage() {
     router.push("/");
   };
 
-  // --- SKELETON LOADER ---
-  if (loading) {
-    return (
-      <>
-        <div className="background-shapes">
-          <div className="shape shape-1"></div>
-          <div className="shape shape-2"></div>
-          <div className="shape shape-3"></div>
-        </div>
-        <main className="main-content" style={{ paddingTop: "100px", paddingBottom: "100px" }}>
-          <div className="skeleton-container">
-            {/* Skeleton za avatar */}
-            <div className="skeleton-avatar skeleton-pulse"></div>
-            {/* Skeleton za ime i email */}
-            <div className="skeleton-text skeleton-pulse" style={{ width: "200px", height: "24px", marginBottom: "10px" }}></div>
-            <div className="skeleton-text skeleton-pulse" style={{ width: "150px", height: "16px" }}></div>
+  const handleUkloniSacuvani = async (id: number) => {
+    const { error } = await supabase.from("sacuvani_oglasi").delete().eq("id", id);
+    if (!error) {
+      setSacuvani(sacuvani.filter(item => item.id !== id));
+    }
+  };
 
-            {/* Skeleton za kartice */}
-            <div className="skeleton-card skeleton-pulse" style={{ marginTop: "40px" }}>
-              <div className="skeleton-text skeleton-pulse" style={{ width: "30%", height: "16px", marginBottom: "20px" }}></div>
-              <div className="skeleton-input skeleton-pulse"></div>
-              <div className="skeleton-input skeleton-pulse"></div>
-            </div>
-            <div className="skeleton-card skeleton-pulse">
-              <div className="skeleton-text skeleton-pulse" style={{ width: "30%", height: "16px", marginBottom: "20px" }}></div>
-              <div className="skeleton-button skeleton-pulse"></div>
-            </div>
-          </div>
-        </main>
-      </>
-    );
-  }
+  if (loading) return <div style={{ color: 'white', textAlign: 'center', marginTop: '100px' }}>Učitavanje profila...</div>;
 
   const inicijal = profil?.ime ? profil.ime.charAt(0).toUpperCase() : "K";
 
@@ -90,7 +88,6 @@ export default function ProfilPage() {
 
       <Header />
 
-      {/* GLAVNI SADRŽAJ */}
       <main className="main-content" style={{ padding: "20px", paddingBottom: "100px", maxWidth: "1200px", margin: "0 auto" }}>
         
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: "40px", marginTop: "20px" }}>
@@ -107,8 +104,9 @@ export default function ProfilPage() {
           <p style={{ color: "#B0B0C0", fontSize: "14px" }}>Student</p>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "600px", margin: "0 auto" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "800px", margin: "0 auto" }}>
           
+          {/* LIČNI PODACI */}
           <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
             <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
               <i className="fa-solid fa-user-pen"></i> Lični podaci
@@ -125,6 +123,31 @@ export default function ProfilPage() {
               <label style={{ fontSize: "13px", color: "#B0B0C0" }}>Fakultet</label>
               <input type="text" defaultValue={profil?.fakultet_id || 'Nije upisan'} readOnly style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", padding: "12px 15px", borderRadius: "10px", color: "white", fontSize: "14px", outline: "none", opacity: 0.7 }} />
             </div>
+          </div>
+
+          {/* NOVO: SAČUVANI OGLASI */}
+          <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
+            <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
+              <i className="fa-regular fa-heart"></i> Sačuvani oglasi
+            </h3>
+            
+            {sacuvani.length === 0 ? (
+              <p style={{ color: "#B0B0C0", fontSize: "14px" }}>Još uvijek nemate sačuvanih oglasa. Kliknite na srce na nekom oglasu da ga sačuvate ovdje.</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {sacuvani.map((item) => (
+                  <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.05)" }}>
+                    <Link href={`/oglas/${item.oglas?.id}`} style={{ textDecoration: "none", color: "white", flex: 1 }}>
+                      <h4 style={{ fontSize: "16px", marginBottom: "5px" }}>{item.oglas?.naslov}</h4>
+                      <p style={{ fontSize: "12px", color: "#B0B0C0" }}>{item.oglas?.lokacija} • {item.oglas?.cijena} KM</p>
+                    </Link>
+                    <button onClick={() => handleUkloniSacuvani(item.id)} style={{ background: "transparent", border: "none", color: "#FF3B30", cursor: "pointer", fontSize: "18px", padding: "5px" }}>
+                      <i className="fa-solid fa-trash"></i>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <button onClick={handleLogout} style={{ width: "100%", marginTop: "10px", background: "transparent", color: "#FF3B30", border: "1px solid rgba(255, 59, 48, 0.3)", padding: "12px", borderRadius: "10px", fontWeight: "600", cursor: "pointer" }}>
