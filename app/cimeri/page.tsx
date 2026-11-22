@@ -103,6 +103,13 @@ export default function CimeriPage() {
               budzet_max, 
               lifestyle_tagovi, 
               opis, 
+              mir_i_tisina,
+              zabave,
+              ljubimci,
+              pusac,
+              pol,
+              trazi_cimera,
+              lokacija,
               korisnici (id, ime, prezime, slika_url, grad)
             `,
             )
@@ -122,22 +129,43 @@ export default function CimeriPage() {
           if (sviProfili) {
             setCards(
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              sviProfili.map((item: any) => ({
-                id: item.id,
-                korisnikId: item.korisnici?.id,
-                ime: `${item.korisnici?.ime || "Nepoznato"} ${item.korisnici?.prezime?.charAt(0) || ""}.`,
-                grad: item.korisnici?.grad || "Sarajevo",
-                slika:
-                  item.korisnici?.slika_url ||
-                  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80",
-                tagovi: item.lifestyle_tagovi
-                  ? item.lifestyle_tagovi
-                      .split(",")
-                      .map((t: string) => t.trim())
-                  : ["Student"],
-                bio: item.opis || "Nema opisa.",
-                budzet: `${item.budzet_max || "?"} KM/mj`,
-              })),
+              sviProfili.map((item: any) => {
+                // NOVO: Generisanje tagova na osnovu novih polja
+                const generisaniTagovi = [];
+                if (item.mir_i_tisina) generisaniTagovi.push("Mir i tišina");
+                if (item.zabave) generisaniTagovi.push("Zabave");
+                if (item.ljubimci) generisaniTagovi.push("Ljubimci");
+                if (item.pusac) generisaniTagovi.push("Pušač");
+                if (item.pol === "muski") generisaniTagovi.push("Muško");
+                if (item.pol === "zenski") generisaniTagovi.push("Žensko");
+                if (item.trazi_cimera === "cimera")
+                  generisaniTagovi.push("Traži cimera");
+                if (item.trazi_cimera === "cimerku")
+                  generisaniTagovi.push("Traži cimerku");
+
+                // Spajamo sa ručno unesenim tagovima (ako postoje)
+                const sviTagovi = item.lifestyle_tagovi
+                  ? [
+                      ...generisaniTagovi,
+                      ...item.lifestyle_tagovi
+                        .split(",")
+                        .map((t: string) => t.trim()),
+                    ]
+                  : generisaniTagovi;
+
+                return {
+                  id: item.id,
+                  korisnikId: item.korisnici?.id,
+                  ime: `${item.korisnici?.ime || "Nepoznato"} ${item.korisnici?.prezime?.charAt(0) || ""}.`,
+                  grad: item.korisnici?.grad || "Sarajevo",
+                  slika:
+                    item.korisnici?.slika_url ||
+                    "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80",
+                  tagovi: sviTagovi.length > 0 ? sviTagovi : ["Student"],
+                  bio: item.opis || "Nema opisa.",
+                  budzet: `${item.budzet_max || "?"} KM/mj`,
+                };
+              }),
             );
           }
         }
