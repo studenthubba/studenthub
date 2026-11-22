@@ -12,16 +12,32 @@ export default function CimeriPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [myProfile, setMyProfile] = useState<any>(null);
   const [userId, setUserId] = useState<number | null>(null);
+  const [mySlikaUrl, setMySlikaUrl] = useState<string | null>(null);
 
+  // Osnovna polja
   const [budzet, setBudzet] = useState("");
   const [opis, setOpis] = useState("");
   const [tagovi, setTagovi] = useState("");
   const [pusac, setPusac] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // NOVA POLJA ZA PROŠIRENU FORMU
+  const [pol, setPol] = useState("svejedno");
+  const [traziCimera, setTraziCimera] = useState("svejedno");
+  const [datumUseljenja, setDatumUseljenja] = useState("");
+  const [lokacija, setLokacija] = useState("");
+  const [mirITisina, setMirITisina] = useState(false);
+  const [zabave, setZabave] = useState(false);
+  const [ljubimci, setLjubimci] = useState(false);
+  const [slikaFile, setSlikaFile] = useState<File | null>(null);
+  const [uploadingSlika, setUploadingSlika] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   // Stanja za swipe
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [swipeDirection, setSwipeDirection] = useState<"left" | "right" | "up" | null>(null);
+  const [swipeDirection, setSwipeDirection] = useState<
+    "left" | "right" | "up" | null
+  >(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartX, setDragStartX] = useState(0);
   const [dragOffsetX, setDragOffsetX] = useState(0);
@@ -39,12 +55,13 @@ export default function CimeriPage() {
       if (session) {
         const { data: korisnik } = await supabase
           .from("korisnici")
-          .select("id")
+          .select("id, slika_url")
           .eq("auth_user_id", session.user.id)
           .single();
 
         if (korisnik) {
           setUserId(korisnik.id);
+          setMySlikaUrl(korisnik.slika_url || null);
 
           const { data: profil } = await supabase
             .from("matchmaking_prefili")
@@ -58,35 +75,46 @@ export default function CimeriPage() {
             setOpis(profil.opis || "");
             setTagovi(profil.lifestyle_tagovi || "");
             setPusac(profil.pusac || false);
+
+            // NOVO: Postavljanje novih polja iz profila
+            setPol(profil.pol || "svejedno");
+            setTraziCimera(profil.trazi_cimera || "svejedno");
+            setDatumUseljenja(profil.datum_useljenja || "");
+            setLokacija(profil.lokacija || "");
+            setMirITisina(profil.mir_i_tisina || false);
+            setZabave(profil.zabave || false);
+            setLjubimci(profil.ljubimci || false);
           }
 
           // 2. Učitavamo profile, ALI preskačemo one koje smo već swipovali
-          
-          // Prvo nalazimo sve ID-jeve koje je korisnik već swipovao (lajk ili odbijeno)
           const { data: swipeOdluke } = await supabase
             .from("swipe_odluke")
             .select("oglas_id")
             .eq("korisnik_id", korisnik.id)
-            .in("odluka", ["lajk", "odbijeno"]); // Ne sklanjamo 'preskoceno'
+            .in("odluka", ["lajk", "odbijeno"]);
 
-          const vecSwipovaniIds = swipeOdluke?.map(o => o.oglas_id) || [];
+          const vecSwipovaniIds = swipeOdluke?.map((o) => o.oglas_id) || [];
 
-          // Uzimamo sve profile za cimere
           let query = supabase
             .from("matchmaking_prefili")
-            .select(`
+            .select(
+              `
               id, 
               budzet_max, 
               lifestyle_tagovi, 
               opis, 
               korisnici (id, ime, prezime, slika_url, grad)
-            `)
-            .neq("korisnik_id", korisnik.id) // Ne prikazuj sam sebe
+            `,
+            )
+            .neq("korisnik_id", korisnik.id)
             .limit(20);
 
-          // Ako ima swipovanih, isključi ih iz upita
           if (vecSwipovaniIds.length > 0) {
-            query = query.not("korisnik_id", "in", `(${vecSwipovaniIds.join(",")})`);
+            query = query.not(
+              "korisnik_id",
+              "in",
+              `(${vecSwipovaniIds.join(",")})`,
+            );
           }
 
           const { data: sviProfili } = await query;
@@ -96,12 +124,16 @@ export default function CimeriPage() {
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               sviProfili.map((item: any) => ({
                 id: item.id,
-                korisnikId: item.korisnici?.id, // Bitno nam je za čuvanje odluke
+                korisnikId: item.korisnici?.id,
                 ime: `${item.korisnici?.ime || "Nepoznato"} ${item.korisnici?.prezime?.charAt(0) || ""}.`,
                 grad: item.korisnici?.grad || "Sarajevo",
-                slika: item.korisnici?.slika_url || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80",
+                slika:
+                  item.korisnici?.slika_url ||
+                  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80",
                 tagovi: item.lifestyle_tagovi
-                  ? item.lifestyle_tagovi.split(",").map((t: string) => t.trim())
+                  ? item.lifestyle_tagovi
+                      .split(",")
+                      .map((t: string) => t.trim())
                   : ["Student"],
                 bio: item.opis || "Nema opisa.",
                 budzet: `${item.budzet_max || "?"} KM/mj`,
@@ -115,6 +147,50 @@ export default function CimeriPage() {
     init();
   }, [supabase]);
 
+  // NOVA FUNKCIJA: Upload profilne slike
+  const handleUploadSlike = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    setSlikaFile(file);
+
+    if (!userId) {
+      alert("Morate biti prijavljeni!");
+      return;
+    }
+
+    setUploadingSlika(true);
+
+    const fileExt = file.name.split(".").pop();
+    const fileName = `${userId}/${Date.now()}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("avatari")
+      .upload(fileName, file, { upsert: true });
+
+    if (uploadError) {
+      alert("Greška pri uploadu slike: " + uploadError.message);
+      setUploadingSlika(false);
+      return;
+    }
+
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from("avatari").getPublicUrl(fileName);
+
+    const { error: updateError } = await supabase
+      .from("korisnici")
+      .update({ slika_url: publicUrl })
+      .eq("id", userId);
+
+    if (updateError) {
+      alert("Greška pri ažuriranju profila: " + updateError.message);
+    } else {
+      setMySlikaUrl(publicUrl);
+      alert("Profilna slika uspješno ažurirana!");
+    }
+    setUploadingSlika(false);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) return alert("Morate biti prijavljeni!");
@@ -127,6 +203,14 @@ export default function CimeriPage() {
         opis: opis,
         lifestyle_tagovi: tagovi,
         pusac: pusac,
+        // NOVA POLJA
+        pol: pol,
+        trazi_cimera: traziCimera,
+        datum_useljenja: datumUseljenja,
+        lokacija: lokacija,
+        mir_i_tisina: mirITisina,
+        zabave: zabave,
+        ljubimci: ljubimci,
       },
       { onConflict: "korisnik_id" },
     );
@@ -141,28 +225,27 @@ export default function CimeriPage() {
   };
 
   // --- LOGIKA ZA SWIPE ---
-
   const handleSwipe = async (direction: "left" | "right" | "up") => {
     if (swipeDirection || currentIndex >= cards.length) return;
     setSwipeDirection(direction);
 
     const trenutnaKartica = cards[currentIndex];
-    
-    // Mapiranje smjera u odluku za bazu
+
     let odluka = "preskoceno";
     if (direction === "right") odluka = "lajk";
     if (direction === "left") odluka = "odbijeno";
 
-    // Upisujemo u bazu (ako je korisnik ulogovan i imamo userId)
     if (userId && trenutnaKartica?.korisnikId) {
-      await supabase.from("swipe_odluke").upsert({
-        korisnik_id: userId,
-        oglas_id: trenutnaKartica.korisnikId, // Koristimo ID korisnika kao referencu
-        odluka: odluka
-      }, { onConflict: "korisnik_id,oglas_id" });
+      await supabase.from("swipe_odluke").upsert(
+        {
+          korisnik_id: userId,
+          oglas_id: trenutnaKartica.korisnikId,
+          odluka: odluka,
+        },
+        { onConflict: "korisnik_id,oglas_id" },
+      );
     }
 
-    // Sačekaj da se završi CSS animacija pa prebaci na sljedeću
     setTimeout(() => {
       setCurrentIndex((prev) => prev + 1);
       setSwipeDirection(null);
@@ -247,12 +330,99 @@ export default function CimeriPage() {
               Da bi te drugi mogli pronaći, moraš unijeti osnovne podatke.
             </p>
 
+            {/* UPLOAD PROFILNE SLIKE - TRANSPARENT INPUT OVERLAY */}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                marginBottom: "20px",
+              }}
+            >
+              <div
+                style={{
+                  width: "100px",
+                  height: "100px",
+                  borderRadius: "50%",
+                  position: "relative",
+                  overflow: "hidden",
+                  border: "2px dashed var(--glass-border)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  backgroundColor: mySlikaUrl
+                    ? "transparent"
+                    : "rgba(255,255,255,0.1)",
+                  backgroundImage: mySlikaUrl ? `url(${mySlikaUrl})` : "none",
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }}
+              >
+                {!mySlikaUrl && (
+                  <i
+                    className="fa-solid fa-camera"
+                    style={{ fontSize: "24px", color: "var(--text-gray)" }}
+                  ></i>
+                )}
+                {uploadingSlika && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      background: "rgba(0,0,0,0.5)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      zIndex: 10,
+                    }}
+                  >
+                    <i
+                      className="fa-solid fa-spinner fa-spin"
+                      style={{ color: "white" }}
+                    ></i>
+                  </div>
+                )}
+
+                {/* PROVIDNI INPUT PREKO CIJELOG KRUGA */}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadSlike}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    opacity: 0,
+                    cursor: "pointer",
+                    zIndex: 20,
+                  }}
+                />
+              </div>
+              <p
+                style={{
+                  color: "var(--text-gray)",
+                  fontSize: "12px",
+                  marginTop: "5px",
+                }}
+              >
+                Klikni da promijeniš sliku
+              </p>
+            </div>
+
             <form
               onSubmit={handleSave}
               style={{ display: "flex", flexDirection: "column", gap: "15px" }}
             >
               <div>
-                <label style={{ color: "var(--text-gray)", display: "block", marginBottom: "5px" }}>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
                   Budžet (KM/mj)
                 </label>
                 <input
@@ -272,7 +442,13 @@ export default function CimeriPage() {
                 />
               </div>
               <div>
-                <label style={{ color: "var(--text-gray)", display: "block", marginBottom: "5px" }}>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
                   O sebi
                 </label>
                 <textarea
@@ -292,7 +468,13 @@ export default function CimeriPage() {
                 />
               </div>
               <div>
-                <label style={{ color: "var(--text-gray)", display: "block", marginBottom: "5px" }}>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
                   Tagovi (odvoji zarezom)
                 </label>
                 <input
@@ -310,7 +492,179 @@ export default function CimeriPage() {
                   }}
                 />
               </div>
-              <div style={{ display: "flex", gap: "10px", color: "white", alignItems: "center" }}>
+
+              {/* NOVA POLJA */}
+              <div>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
+                  Pol
+                </label>
+                <select
+                  value={pol}
+                  onChange={(e) => setPol(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px",
+                    borderRadius: "8px",
+                    border: "1px solid #444",
+                    background: "#222",
+                    color: "white",
+                  }}
+                >
+                  <option value="svejedno">Svejedno</option>
+                  <option value="muski">Muški</option>
+                  <option value="zenski">Ženski</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
+                  Tražim
+                </label>
+                <select
+                  value={traziCimera}
+                  onChange={(e) => setTraziCimera(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px",
+                    borderRadius: "8px",
+                    border: "1px solid #444",
+                    background: "#222",
+                    color: "white",
+                  }}
+                >
+                  <option value="svejedno">Svejedno</option>
+                  <option value="cimera">Cimera</option>
+                  <option value="cimerku">Cimerku</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
+                  Datum useljenja
+                </label>
+                <input
+                  type="date"
+                  value={datumUseljenja}
+                  onChange={(e) => setDatumUseljenja(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px",
+                    borderRadius: "8px",
+                    border: "1px solid #444",
+                    background: "#222",
+                    color: "white",
+                  }}
+                />
+              </div>
+              <div>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "block",
+                    marginBottom: "5px",
+                  }}
+                >
+                  Lokacija
+                </label>
+                <input
+                  type="text"
+                  value={lokacija}
+                  onChange={(e) => setLokacija(e.target.value)}
+                  placeholder="npr. Sarajevo, Grbavica"
+                  style={{
+                    width: "100%",
+                    padding: "10px",
+                    borderRadius: "8px",
+                    border: "1px solid #444",
+                    background: "#222",
+                    color: "white",
+                  }}
+                />
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                  marginTop: "10px",
+                }}
+              >
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={mirITisina}
+                    onChange={(e) => setMirITisina(e.target.checked)}
+                    style={{ width: "18px", height: "18px" }}
+                  />
+                  Volim mir i tišinu
+                </label>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={zabave}
+                    onChange={(e) => setZabave(e.target.checked)}
+                    style={{ width: "18px", height: "18px" }}
+                  />
+                  Volim zabave i druženja
+                </label>
+                <label
+                  style={{
+                    color: "var(--text-gray)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={ljubimci}
+                    onChange={(e) => setLjubimci(e.target.checked)}
+                    style={{ width: "18px", height: "18px" }}
+                  />
+                  Imam/volim kućne ljubimce
+                </label>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: "10px",
+                  color: "white",
+                  alignItems: "center",
+                  marginTop: "10px",
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={pusac}
@@ -319,6 +673,7 @@ export default function CimeriPage() {
                 />
                 <label>Pušač</label>
               </div>
+
               <button
                 type="submit"
                 disabled={saving}
@@ -339,14 +694,33 @@ export default function CimeriPage() {
           </div>
         ) : (
           <div className="matchmaking-layout">
-            <p style={{ textAlign: "center", color: "var(--text-gray)", marginBottom: "20px" }}>
+            <p
+              style={{
+                textAlign: "center",
+                color: "var(--text-gray)",
+                marginBottom: "20px",
+              }}
+            >
               Povuci karticu lijevo/desno ili koristi dugmiće ispod.
             </p>
 
             <div className="card-stack-container">
               {currentIndex >= cards.length ? (
-                <div style={{ textAlign: "center", padding: "50px 20px", color: "var(--text-gray)" }}>
-                  <i className="fa-solid fa-face-smile-wink" style={{ fontSize: "50px", color: "var(--primary-orange)", marginBottom: "20px" }}></i>
+                <div
+                  style={{
+                    textAlign: "center",
+                    padding: "50px 20px",
+                    color: "var(--text-gray)",
+                  }}
+                >
+                  <i
+                    className="fa-solid fa-face-smile-wink"
+                    style={{
+                      fontSize: "50px",
+                      color: "var(--primary-orange)",
+                      marginBottom: "20px",
+                    }}
+                  ></i>
                   <h3>Nema više profila!</h3>
                   <p>Trenutno nema studenata koji traže cimera.</p>
                 </div>
@@ -354,25 +728,34 @@ export default function CimeriPage() {
                 cards.map((card, index) => {
                   const isActive = index === currentIndex;
                   const isNext = index === currentIndex + 1;
-                  
+
                   if (!isActive && !isNext) return null;
 
                   let swipeClass = "";
-                  if (isActive && swipeDirection === "left") swipeClass = "swipe-left";
-                  if (isActive && swipeDirection === "right") swipeClass = "swipe-right";
-                  if (isActive && swipeDirection === "up") swipeClass = "swipe-up";
+                  if (isActive && swipeDirection === "left")
+                    swipeClass = "swipe-left";
+                  if (isActive && swipeDirection === "right")
+                    swipeClass = "swipe-right";
+                  if (isActive && swipeDirection === "up")
+                    swipeClass = "swipe-up";
 
-                  const dragStyle = isActive && isDragging ? {
-                    transform: `translateX(${dragOffsetX}px) rotate(${dragOffsetX * 0.05}deg)`,
-                    transition: "none"
-                  } : {};
+                  const dragStyle =
+                    isActive && isDragging
+                      ? {
+                          transform: `translateX(${dragOffsetX}px) rotate(${dragOffsetX * 0.05}deg)`,
+                          transition: "none",
+                        }
+                      : {};
 
                   return (
                     <div
                       key={card.id}
                       ref={isActive ? cardRef : null}
                       className={`match-card ${isActive ? "active-card" : ""} ${isNext ? "next-card" : ""} ${swipeClass}`}
-                      style={{ display: isActive || isNext ? "flex" : "none", ...dragStyle }}
+                      style={{
+                        display: isActive || isNext ? "flex" : "none",
+                        ...dragStyle,
+                      }}
                       onPointerDown={isActive ? handlePointerDown : undefined}
                       onPointerMove={isActive ? handlePointerMove : undefined}
                       onPointerUp={isActive ? handlePointerUp : undefined}
@@ -383,14 +766,17 @@ export default function CimeriPage() {
                         <div className="match-info">
                           <h3>{card.ime}</h3>
                           <p>
-                            <i className="fa-solid fa-location-dot"></i> {card.grad}
+                            <i className="fa-solid fa-location-dot"></i>{" "}
+                            {card.grad}
                           </p>
                         </div>
                       </div>
                       <div className="match-details">
                         <div className="tags">
                           {card.tagovi.map((tag: string, i: number) => (
-                            <span className="tag" key={i}>{tag}</span>
+                            <span className="tag" key={i}>
+                              {tag}
+                            </span>
                           ))}
                         </div>
                         <p className="match-bio">"{card.bio}"</p>
@@ -406,13 +792,25 @@ export default function CimeriPage() {
 
             {currentIndex < cards.length && (
               <div className="action-buttons">
-                <button className="btn-action btn-reject" onClick={() => handleSwipe("left")} title="Odbij">
+                <button
+                  className="btn-action btn-reject"
+                  onClick={() => handleSwipe("left")}
+                  title="Odbij"
+                >
                   <i className="fa-solid fa-xmark"></i>
                 </button>
-                <button className="btn-action btn-super" onClick={() => handleSwipe("up")} title="Sačuvaj za kasnije">
+                <button
+                  className="btn-action btn-super"
+                  onClick={() => handleSwipe("up")}
+                  title="Sačuvaj za kasnije"
+                >
                   <i className="fa-solid fa-star"></i>
                 </button>
-                <button className="btn-action btn-accept" onClick={() => handleSwipe("right")} title="Prihvati">
+                <button
+                  className="btn-action btn-accept"
+                  onClick={() => handleSwipe("right")}
+                  title="Prihvati"
+                >
                   <i className="fa-solid fa-heart"></i>
                 </button>
               </div>
