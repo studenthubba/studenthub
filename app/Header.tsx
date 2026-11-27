@@ -14,13 +14,23 @@ export default function Header() {
   const [tipNaloga, setTipNaloga] = useState<"student" | "firma">("student");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [fakulteti, setFakulteti] = useState<any[]>([]);
 
   useEffect(() => {
-    const checkUser = async () => {
+    const init = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       setUser(session?.user || null);
+
+      const { data: fakultetiData } = await supabase
+        .from("fakulteti")
+        .select("*")
+        .order("naziv", { ascending: true });
+
+      if (fakultetiData) setFakulteti(fakultetiData);
     };
-    checkUser();
+
+    init();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
@@ -96,6 +106,33 @@ export default function Header() {
 
   return (
     <>
+      <style jsx>{`
+        /* Ova pravila važe samo na mobilnom (max 768px) */
+        @media (max-width: 768px) {
+          .mobile-bottom-nav {
+            display: flex !important;
+            justify-content: space-around;
+            align-items: center;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(15, 15, 30, 0.95);
+            backdrop-filter: blur(10px);
+            border-top: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 0;
+            z-index: 9999;
+          }
+        }
+        
+        /* Na desktopu sklanjamo mobilnu navigaciju */
+        @media (min-width: 769px) {
+          .mobile-bottom-nav {
+            display: none !important;
+          }
+        }
+      `}</style>
+
       <nav className="top-nav">
         <div className="nav-container">
           <div className="logo-area">
@@ -104,7 +141,7 @@ export default function Header() {
           </div>
           <div className="nav-links">
             <Link href="/" className={pathname === "/" ? "active" : ""}>Početna</Link>
-            <Link href="/stanovi" className={pathname === "/stanovi" ? "active" : ""}>Stanovi</Link>
+            <Link href="/svioglasi" className={pathname === "/svioglasi" ? "active" : ""}>Svi oglasi</Link>
             <Link href="/poslovi" className={pathname === "/poslovi" ? "active" : ""}>Poslovi</Link>
             <Link href="/skripte" className={pathname === "/skripte" ? "active" : ""}>Skripte</Link>
             <Link href="/cimeri" className={pathname === "/cimeri" ? "active" : ""}>Cimeri</Link>
@@ -142,62 +179,53 @@ export default function Header() {
       </nav>
 
       {/* MOBILNA DONJA NAVIGACIJA */}
-      <nav className="mobile-bottom-nav" style={{ zIndex: 9999 }}>
-        <Link href="/" className={`nav-item ${pathname === "/" ? "active" : ""}`}>
-          <i className="fa-solid fa-house"></i>
+      <nav className="mobile-bottom-nav">
+        
+        <Link href="/" className={`nav-item ${pathname === "/" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: pathname === "/" ? "var(--primary-orange)" : "#B0B0C0", textDecoration: "none", fontSize: "11px" }}>
+          <i className="fa-solid fa-house" style={{ fontSize: "20px" }}></i>
           <span>Početna</span>
         </Link>
-        <Link href="/stanovi" className={`nav-item ${pathname === "/stanovi" ? "active" : ""}`}>
-          <i className="fa-solid fa-building"></i>
-          <span>Stanovi</span>
+        
+        {/* SVI OGLASI - Ikonica promijenjena u fa-list-ul */}
+        <Link href="/svioglasi" className={`nav-item ${pathname === "/svioglasi" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: pathname === "/svioglasi" ? "var(--primary-orange)" : "#B0B0C0", textDecoration: "none", fontSize: "11px" }}>
+          <i className="fa-solid fa-list-ul" style={{ fontSize: "20px" }}></i>
+          <span>Svi oglasi</span>
         </Link>
-        <Link href="/poslovi" className={`nav-item ${pathname === "/poslovi" ? "active" : ""}`}>
-          <i className="fa-solid fa-briefcase"></i>
-          <span>Poslovi</span>
-        </Link>
-        <Link href="/skripte" className={`nav-item ${pathname === "/skripte" ? "active" : ""}`}>
-          <i className="fa-solid fa-book"></i>
-          <span>Skripte</span>
-        </Link>
-        <Link href="/cimeri" className={`nav-item ${pathname === "/cimeri" ? "active" : ""}`}>
-          <i className="fa-solid fa-users"></i>
-          <span>Cimeri</span>
-        </Link>
-        <Link href="/forum" className={`nav-item ${pathname === "/forum" ? "active" : ""}`}>
-          <i className="fa-solid fa-comments"></i>
-          <span>Forum</span>
+
+        {/* Centralno dugme za dodavanje */}
+        {user ? (
+          <Link href="/dodaj" className={`nav-item ${pathname === "/dodaj" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", textDecoration: "none", marginTop: "-20px" }}>
+            <div style={{ background: "var(--primary-orange)", width: "50px", height: "50px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 15px rgba(255, 87, 34, 0.4)", border: "4px solid #0a0a16" }}>
+              <i className="fa-solid fa-plus" style={{ color: "white", fontSize: "20px" }}></i>
+            </div>
+            <span style={{ color: pathname === "/dodaj" ? "var(--primary-orange)" : "#B0B0C0", fontSize: "11px", marginTop: "4px" }}>Dodaj</span>
+          </Link>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", opacity: 0.3, marginTop: "-20px" }}>
+             <div style={{ background: "#B0B0C0", width: "50px", height: "50px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", border: "4px solid #0a0a16" }}>
+              <i className="fa-solid fa-plus" style={{ color: "white", fontSize: "20px" }}></i>
+            </div>
+            <span style={{ fontSize: "11px", marginTop: "4px" }}>Dodaj</span>
+          </div>
+        )}
+
+        <Link href="/poruke" className={`nav-item ${pathname === "/poruke" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: pathname === "/poruke" ? "var(--primary-orange)" : "#B0B0C0", textDecoration: "none", fontSize: "11px" }}>
+          <i className="fa-solid fa-comment-dots" style={{ fontSize: "20px" }}></i>
+          <span>Poruke</span>
         </Link>
 
         {user ? (
-          <>
-            <Link href="/dodaj" className={`nav-item ${pathname === "/dodaj" ? "active" : ""}`}>
-              <i className="fa-solid fa-plus"></i>
-              <span>Dodaj</span>
-            </Link>
-            <Link href="/korpa" className={`nav-item ${pathname === "/korpa" ? "active" : ""}`}>
-              <i className="fa-solid fa-cart-shopping"></i>
-              <span>Korpa</span>
-            </Link>
-            <Link href="/poruke" className={`nav-item ${pathname === "/poruke" ? "active" : ""}`}>
-              <i className="fa-solid fa-comment-dots"></i>
-              <span>Poruke</span>
-            </Link>
-            <Link href="/profil" className={`nav-item ${pathname === "/profil" ? "active" : ""}`}>
-              <i className="fa-solid fa-user"></i>
-              <span>{user.user_metadata?.ime?.charAt(0) || "Profil"}</span>
-            </Link>
-          </>
+          <Link href="/profil" className={`nav-item ${pathname === "/profil" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: pathname === "/profil" ? "var(--primary-orange)" : "#B0B0C0", textDecoration: "none", fontSize: "11px" }}>
+            <i className="fa-solid fa-user" style={{ fontSize: "20px" }}></i>
+            <span>Profil</span>
+          </Link>
         ) : (
           <button
             type="button"
-            className="nav-item"
-            style={{ background: "transparent", border: "none" }}
-            onClick={() => {
-              setIsModalOpen(true);
-              setAuthTab("login");
-            }}
+            onClick={() => { setIsModalOpen(true); setAuthTab("login"); }}
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", background: "transparent", border: "none", color: "#B0B0C0", fontSize: "11px" }}
           >
-            <i className="fa-solid fa-right-to-bracket"></i>
+            <i className="fa-solid fa-right-to-bracket" style={{ fontSize: "20px" }}></i>
             <span>Prijava</span>
           </button>
         )}
@@ -257,10 +285,11 @@ export default function Header() {
                   <label>Fakultet</label>
                   <select name="reg-fakultet" required defaultValue="">
                     <option value="" disabled>Izaberi fakultet</option>
-                    <option value="1">Elektrotehnički fakultet (ETF)</option>
-                    <option value="2">Ekonomski fakultet</option>
-                    <option value="3">Pravni fakultet</option>
-                    <option value="4">Medicinski fakultet</option>
+                    {fakulteti.map((fakultet) => (
+                      <option key={fakultet.id} value={fakultet.id}>
+                        {fakultet.naziv}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="input-group">

@@ -1292,4 +1292,16 @@ select option {
     padding: 6px 8px;
     flex-shrink: 0;
   }
+  /* Sakrij sidebar na mobilnom, prikaži na desktopu */
+@media (max-width: 767px) {
+  .chat-sidebar {
+    display: none !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .chat-sidebar {
+    display: flex !important;
+  }
+}
 }
