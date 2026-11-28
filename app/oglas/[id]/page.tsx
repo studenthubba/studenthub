@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase";
 import Header from "../../Header";
-import Toast from "../../Toast"; // DODANO
+import Toast from "../../Toast";
 
 export default function OglasDetaljiPage() {
   const { id } = useParams();
@@ -19,7 +19,6 @@ export default function OglasDetaljiPage() {
   const [loading, setLoading] = useState(true);
   const [trenutnaSlika, setTrenutnaSlika] = useState(0);
 
-  // DODANO: Stanje za Toast
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error" | "info";
@@ -89,13 +88,12 @@ export default function OglasDetaljiPage() {
       return;
     }
 
-    // NOVO: Prvo provjeravamo da li oglas već postoji u korpi
     const { data: postojecaStavka, error: provjeraError } = await supabase
       .from("korpa_stavke")
       .select("id")
       .eq("korisnik_id", korisnik.id)
       .eq("oglas_id", oglas.id)
-      .maybeSingle(); // maybeSingle vraća null ako nema rezultata, umjesto greške
+      .maybeSingle();
 
     if (provjeraError) {
       setToast({
@@ -110,7 +108,6 @@ export default function OglasDetaljiPage() {
       return;
     }
 
-    // Ako nema, dodajemo
     const { error } = await supabase.from("korpa_stavke").insert({
       korisnik_id: korisnik.id,
       oglas_id: oglas.id,
@@ -118,7 +115,6 @@ export default function OglasDetaljiPage() {
     });
 
     if (error) {
-      // Ako iz nekog razloga dođe do unique constraint greške (npr. dupli klik)
       if (error.code === "23505") {
         setToast({ message: "Ovaj oglas je već u vašoj korpi!", type: "info" });
       } else {
@@ -172,8 +168,10 @@ export default function OglasDetaljiPage() {
     }
   };
 
+  // --- NOVA LOGIKA ZA CHAT ---
   const handlePoruka = async () => {
     if (!oglas) return;
+
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -184,7 +182,93 @@ export default function OglasDetaljiPage() {
       });
       return;
     }
-    router.push("/poruke");
+
+    const { data: mojProfil } = await supabase
+      .from("korisnici")
+      .select("id")
+      .eq("auth_user_id", user.id)
+      .single();
+
+    if (!mojProfil) return;
+
+    // Ne dozvoljavamo da pošalješ poruku sam sebi
+    if (mojProfil.id === oglas.korisnik_id) {
+      setToast({
+        message: "Ne možete poslati poruku sami sebi.",
+        type: "info",
+      });
+      return;
+    }
+
+    // 1. Provjeravamo da li već postoji soba za ovaj oglas između ova dva korisnika
+    const { data: postojeceSobe, error: sobeError } = await supabase
+      .from("chat_sobe")
+      .select(
+        `
+        id,
+        chat_ucesnici!inner(korisnik_id)
+      `,
+      )
+      .eq("oglas_id", oglas.id);
+
+    if (sobeError) {
+      setToast({ message: "Greška: " + sobeError.message, type: "error" });
+      return;
+    }
+
+    let pronadjenaSobaId = null;
+    if (postojeceSobe) {
+      for (const soba of postojeceSobe) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const ucesnici = soba.chat_ucesnici.map((u: any) => u.korisnik_id);
+        if (ucesnici.includes(mojProfil.id)) {
+          pronadjenaSobaId = soba.id;
+          break;
+        }
+      }
+    }
+
+    if (pronadjenaSobaId) {
+      router.push(`/poruke?soba=${pronadjenaSobaId}`);
+      return;
+    }
+
+    // 2. Ako ne postoji, kreiramo novu sobu
+    const { data: novaSoba, error: kreirajError } = await supabase
+      .from("chat_sobe")
+      .insert({
+        oglas_id: oglas.id,
+        korisnik_id: mojProfil.id,
+      })
+      .select()
+      .single();
+
+    if (kreirajError) {
+      setToast({
+        message: "Greška pri kreiranju sobe: " + kreirajError.message,
+        type: "error",
+      });
+      return;
+    }
+
+    // 3. Dodajemo učesnike (ja i prodavac)
+    const { error: ucesniciError } = await supabase
+      .from("chat_ucesnici")
+      .insert([
+        { chat_soba_id: novaSoba.id, korisnik_id: mojProfil.id },
+        { chat_soba_id: novaSoba.id, korisnik_id: oglas.korisnik_id },
+      ]);
+
+    if (ucesniciError) {
+      setToast({
+        message: "Greška pri dodavanju učesnika: " + ucesniciError.message,
+        type: "error",
+      });
+      return;
+    }
+
+    // 4. Preusmjeravamo na tu sobu
+    router.push(`/poruke?soba=${novaSoba.id}`);
   };
 
   const handleShare = () => {
@@ -224,7 +308,6 @@ export default function OglasDetaljiPage() {
         <div className="shape shape-3"></div>
       </div>
 
-      {/* TOAST NOTIFIKACIJA */}
       {toast && (
         <Toast
           message={toast.message}

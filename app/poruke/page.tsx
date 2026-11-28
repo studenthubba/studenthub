@@ -1,130 +1,190 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
+import { createClient } from "../../lib/supabase";
 import Header from "../Header";
 
 export default function PorukePage() {
-  // Podaci o kontaktima
-  const [kontakti] = useState([
-    {
-      id: 1,
-      ime: "Džejla R.",
-      inicijali: "DŽ",
-      zadnjaPoruka: "Zdravo, da li je stan još slobodan?",
-      vrijeme: "10:30",
-      boja: "var(--primary-orange)",
-      online: true,
-      neprocitano: 2,
-    },
-    {
-      id: 2,
-      ime: "Amer T.",
-      inicijali: "AM",
-      zadnjaPoruka: "Super, vidimo se sutra!",
-      vrijeme: "09:15",
-      boja: "#2575fc",
-      online: false,
-      neprocitano: 0,
-    },
-    {
-      id: 3,
-      ime: "Emina D.",
-      inicijali: "EM",
-      zadnjaPoruka: "Hvala na informaciji.",
-      vrijeme: "Juče",
-      boja: "#6a11cb",
-      online: false,
-      neprocitano: 0,
-    },
-  ]);
+  const supabase = createClient();
+  const searchParams = useSearchParams();
+  const router = useRouter();
 
-  // Aktivni kontakt
-  const [aktivniKontakt, setAktivniKontakt] = useState(kontakti[0]);
+  const sobaIdIzUrl = searchParams.get("soba");
 
-  // Poruke za aktivni chat
-  const [poruke, setPoruke] = useState([
-    {
-      id: 1,
-      tekst: "Zdravo! Vidjela sam tvoj oglas za cimera.",
-      posiljalac: "primljena",
-      vrijeme: "10:30",
-      status: "procitano",
-    },
-    {
-      id: 2,
-      tekst: "Cao Džejla! Da, stan je još uvijek slobodan.",
-      posiljalac: "poslana",
-      vrijeme: "10:32",
-      status: "procitano",
-    },
-    {
-      id: 3,
-      tekst: "Super! Da li je uračunata režija u cijenu?",
-      posiljalac: "primljena",
-      vrijeme: "10:33",
-      status: "procitano",
-    },
-    {
-      id: 4,
-      tekst: "Režije se dijele na pola, ali internet je uključen u cijenu.",
-      posiljalac: "poslana",
-      vrijeme: "10:35",
-      status: "dostavljeno",
-    },
-  ]);
-
+  // Stanja
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [sobe, setSobe] = useState<any[]>([]);
+  const [aktivnaSoba, setAktivnaSoba] = useState<number | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [poruke, setPoruke] = useState<any[]>([]);
   const [novaPoruka, setNovaPoruka] = useState("");
+  const [userId, setUserId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Skroluj na dno kada se doda nova poruka
+  // 1. Inicijalizacija: Uzimamo ID korisnika i učitavamo sobe
+  useEffect(() => {
+    const init = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        router.push("/");
+        return;
+      }
+
+      const { data: korisnik } = await supabase
+        .from("korisnici")
+        .select("id")
+        .eq("auth_user_id", session.user.id)
+        .single();
+
+      if (korisnik) {
+        setUserId(korisnik.id);
+
+        // Učitavamo sve sobe u kojima je korisnik učesnik
+        const { data: mojeSobe } = await supabase
+          .from("chat_ucesnici")
+          .select(
+            `
+            chat_soba_id,
+            chat_sobe (
+              id,
+              oglas_id,
+              oglas (naslov, tip)
+            )
+          `,
+          )
+          .eq("korisnik_id", korisnik.id);
+
+        if (mojeSobe) {
+          // Za svaku sobu, trebamo uzeti ime drugog učesnika (sagovornika)
+          const sobeSaDetaljima = await Promise.all(
+            mojeSobe.map(async (item) => {
+              const soba = item.chat_sobe;
+
+              const { data: ostaliUcesnici } = await supabase
+                .from("chat_ucesnici")
+                .select("korisnik_id, korisnici(ime, prezime, slika_url)")
+                .eq("chat_soba_id", soba.id)
+                .neq("korisnik_id", korisnik.id)
+                .maybeSingle();
+
+              return {
+                id: soba.id,
+                oglasNaslov: soba.oglas?.naslov || "Nepoznat oglas",
+                sagovornikIme: ostaliUcesnici?.korisnici
+                  ? `${ostaliUcesnici.korisnici.ime} ${ostaliUcesnici.korisnici.prezime}`
+                  : "Nepoznat korisnik",
+                sagovornikSlika: ostaliUcesnici?.korisnici?.slika_url || null,
+              };
+            }),
+          );
+          setSobe(sobeSaDetaljima);
+        }
+      }
+
+      // Ako u URL-u ima ?soba=X, postavljamo je kao aktivnu
+      if (sobaIdIzUrl) {
+        setAktivnaSoba(Number(sobaIdIzUrl));
+      } else if (mojeSobe && mojeSobe.length > 0) {
+        setAktivnaSoba(mojeSobe[0].chat_soba_id);
+      }
+
+      setLoading(false);
+    };
+
+    init();
+  }, [supabase, router, sobaIdIzUrl]);
+
+  // 2. Učitavanje poruka za aktivnu sobu + Realtime osluškivanje
+  useEffect(() => {
+    if (!aktivnaSoba) return;
+
+    const fetchPoruke = async () => {
+      const { data } = await supabase
+        .from("poruke")
+        .select("*")
+        .eq("chat_soba_id", aktivnaSoba)
+        .order("poslano_u", { ascending: true });
+
+      if (data) setPoruke(data);
+    };
+
+    fetchPoruke();
+
+    // REALTIME: Osluškujemo nove poruke za ovu sobu
+    const channel = supabase
+      .channel(`soba_${aktivnaSoba}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "poruke",
+          filter: `chat_soba_id=eq.${aktivnaSoba}`,
+        },
+        (payload) => {
+          setPoruke((prev) => [...prev, payload.new]);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [aktivnaSoba, supabase]);
+
+  // 3. Skrolovanje na dno kada se pojave nove poruke
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [poruke]);
 
-  const handlePosalji = () => {
-    if (novaPoruka.trim() === "") return;
+  // 4. Slanje poruke
+  const handlePosalji = async () => {
+    if (novaPoruka.trim() === "" || !aktivnaSoba || !userId) return;
 
-    const now = new Date();
-    const vrijeme = `${now.getHours().toString().padStart(2, "0")}:${now
-      .getMinutes()
-      .toString()
-      .padStart(2, "0")}`;
-
-    setPoruke([
-      ...poruke,
-      {
-        id: Date.now(),
-        tekst: novaPoruka,
-        posiljalac: "poslana",
-        vrijeme: vrijeme,
-        status: "poslano",
-      },
-    ]);
-
+    const tekst = novaPoruka;
     setNovaPoruka("");
+
+    const { error } = await supabase.from("poruke").insert({
+      chat_soba_id: aktivnaSoba,
+      posiljalac_id: userId,
+      sadrzaj: tekst,
+    });
+
+    if (error) {
+      alert("Greška pri slanju: " + error.message);
+      setNovaPoruka(tekst);
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") handlePosalji();
   };
 
-  const renderStatus = (status: string) => {
-    if (status === "procitano") {
-      return <i className="fa-solid fa-check-double" style={{ color: "#4FC3F7", marginLeft: "4px" }}></i>;
-    }
-    if (status === "dostavljeno") {
-      return <i className="fa-solid fa-check-double" style={{ color: "rgba(255,255,255,0.6)", marginLeft: "4px" }}></i>;
-    }
-    return <i className="fa-solid fa-check" style={{ color: "rgba(255,255,255,0.6)", marginLeft: "4px" }}></i>;
-  };
+  if (loading)
+    return (
+      <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
+        Učitavanje poruka...
+      </div>
+    );
 
   return (
     <>
       <style jsx>{`
         @media (max-width: 768px) {
           .chat-sidebar {
-            display: none !important;
+            display: ${aktivnaSoba ? "none" : "flex"} !important;
+            width: 100% !important;
+            border-right: none !important;
+          }
+          .chat-main {
+            display: ${aktivnaSoba ? "flex" : "none"} !important;
+            width: 100% !important;
           }
           .mobile-back-btn {
             display: flex !important;
@@ -152,14 +212,14 @@ export default function PorukePage() {
           padding: "20px",
           maxWidth: "1200px",
           margin: "0 auto",
-          paddingBottom: "120px", 
+          paddingBottom: "120px",
           paddingTop: "100px",
         }}
       >
         <div
           style={{
             display: "flex",
-            height: "calc(100dvh - 240px)", 
+            height: "calc(100dvh - 240px)",
             minHeight: "500px",
             background: "var(--glass-bg)",
             backdropFilter: "var(--glass-blur)",
@@ -171,7 +231,7 @@ export default function PorukePage() {
             boxShadow: "var(--glass-shadow)",
           }}
         >
-          {/* SIDEBAR (Lista kontakata) */}
+          {/* SIDEBAR (Lista soba) */}
           <div
             className="chat-sidebar"
             style={{
@@ -191,329 +251,291 @@ export default function PorukePage() {
               <h3 style={{ fontSize: "18px", color: "white" }}>Poruke</h3>
             </div>
             <div style={{ overflowY: "auto", flex: 1 }}>
-              {kontakti.map((kontakt) => (
-                <div
-                  key={kontakt.id}
-                  onClick={() => setAktivniKontakt(kontakt)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "15px",
-                    padding: "15px 20px",
-                    cursor: "pointer",
-                    background:
-                      aktivniKontakt.id === kontakt.id
-                        ? "rgba(255,87,34,0.12)"
-                        : "transparent",
-                    borderLeft:
-                      aktivniKontakt.id === kontakt.id
-                        ? "3px solid var(--primary-orange)"
-                        : "3px solid transparent",
-                    borderBottom: "1px solid rgba(255,255,255,0.02)",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "45px",
-                      height: "45px",
-                      borderRadius: "50%",
-                      background: kontakt.boja,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontWeight: "bold",
-                      color: "white",
-                      flexShrink: 0,
-                      position: "relative",
-                    }}
-                  >
-                    {kontakt.inicijali}
-                    {kontakt.online && (
-                      <span
-                        style={{
-                          position: "absolute",
-                          bottom: 0,
-                          right: 0,
-                          width: "12px",
-                          height: "12px",
-                          borderRadius: "50%",
-                          background: "#4CAF50",
-                          border: "2px solid var(--bg-dark)",
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        marginBottom: "3px",
-                      }}
-                    >
-                      <h4
-                        style={{
-                          fontSize: "14px",
-                          color: "white",
-                          margin: 0,
-                        }}
-                      >
-                        {kontakt.ime}
-                      </h4>
-                      <span
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--text-gray)",
-                        }}
-                      >
-                        {kontakt.vrijeme}
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <p
-                        style={{
-                          fontSize: "12px",
-                          color: "var(--text-gray)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          margin: 0,
-                          flex: 1,
-                        }}
-                      >
-                        {kontakt.zadnjaPoruka}
-                      </p>
-                      {kontakt.neprocitano > 0 && (
-                        <span
-                          style={{
-                            background: "var(--primary-orange)",
-                            color: "white",
-                            borderRadius: "10px",
-                            padding: "2px 6px",
-                            fontSize: "10px",
-                            fontWeight: "bold",
-                            marginLeft: "8px",
-                          }}
-                        >
-                          {kontakt.neprocitano}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* CHAT MAIN */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-            {/* Chat Header */}
-            <div
-              style={{
-                padding: "15px 20px",
-                borderBottom: "1px solid var(--glass-border)",
-                display: "flex",
-                alignItems: "center",
-                gap: "15px",
-                background: "rgba(0,0,0,0.1)",
-              }}
-            >
-              <Link
-                href="/"
-                className="mobile-back-btn"
-                style={{
-                  color: "white",
-                  textDecoration: "none",
-                  marginRight: "10px",
-                  display: "none",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: "32px",
-                  height: "32px",
-                  borderRadius: "50%",
-                  background: "rgba(255,255,255,0.05)",
-                }}
-              >
-                <i className="fa-solid fa-arrow-left"></i>
-              </Link>
-              <div
-                style={{
-                  width: "40px",
-                  height: "40px",
-                  borderRadius: "50%",
-                  background: aktivniKontakt.boja,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: "bold",
-                  color: "white",
-                  fontSize: "14px",
-                }}
-              >
-                {aktivniKontakt.inicijali}
-              </div>
-              <div>
-                <h3 style={{ fontSize: "16px", color: "white", margin: 0 }}>
-                  {aktivniKontakt.ime}
-                </h3>
+              {sobe.length === 0 ? (
                 <p
                   style={{
-                    fontSize: "12px",
-                    color: aktivniKontakt.online ? "#4CAF50" : "var(--text-gray)",
-                    margin: 0,
+                    padding: "20px",
+                    color: "var(--text-gray)",
+                    fontSize: "14px",
+                    textAlign: "center",
                   }}
                 >
-                  {aktivniKontakt.online ? "Online" : "Offline"}
+                  Nemate još uvijek nijednu aktivnu komunikaciju.
                 </p>
-              </div>
-            </div>
-
-            {/* Chat Messages */}
-            <div
-              style={{
-                flex: 1,
-                padding: "20px",
-                overflowY: "auto",
-                display: "flex",
-                flexDirection: "column",
-                gap: "15px",
-              }}
-            >
-              {/* Datum separator */}
-              <div style={{ textAlign: "center", fontSize: "11px", color: "var(--text-gray)", margin: "5px 0" }}>
-                Danas
-              </div>
-
-              {poruke.map((poruka) => (
-                <div
-                  key={poruka.id}
-                  style={{
-                    display: "flex",
-                    flexDirection:
-                      poruka.posiljalac === "poslana" ? "row-reverse" : "row",
-                    alignItems: "flex-end",
-                    gap: "10px",
-                    alignSelf:
-                      poruka.posiljalac === "poslana"
-                        ? "flex-end"
-                        : "flex-start",
-                    maxWidth: "80%",
-                  }}
-                >
-                  {poruka.posiljalac === "primljena" && (
+              ) : (
+                sobe.map((soba) => (
+                  <div
+                    key={soba.id}
+                    onClick={() => {
+                      setAktivnaSoba(soba.id);
+                      router.push(`/poruke?soba=${soba.id}`, { scroll: false });
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "15px",
+                      padding: "15px 20px",
+                      cursor: "pointer",
+                      background:
+                        aktivnaSoba === soba.id
+                          ? "rgba(255,255,255,0.1)"
+                          : "transparent",
+                      borderLeft:
+                        aktivnaSoba === soba.id
+                          ? "3px solid var(--primary-orange)"
+                          : "3px solid transparent",
+                      borderBottom: "1px solid rgba(255,255,255,0.02)",
+                      transition: "all 0.2s",
+                    }}
+                  >
                     <div
                       style={{
-                        width: "32px",
-                        height: "32px",
+                        width: "45px",
+                        height: "45px",
                         borderRadius: "50%",
-                        background: aktivniKontakt.boja,
+                        background: soba.sagovornikSlika
+                          ? `url(${soba.sagovornikSlika}) center/cover`
+                          : "var(--primary-orange)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "11px",
                         fontWeight: "bold",
                         color: "white",
                         flexShrink: 0,
                       }}
                     >
-                      {aktivniKontakt.inicijali}
+                      {!soba.sagovornikSlika && soba.sagovornikIme.charAt(0)}
                     </div>
-                  )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <h4
+                        style={{
+                          fontSize: "14px",
+                          color: "white",
+                          margin: 0,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {soba.sagovornikIme}
+                      </h4>
+                      <p
+                        style={{
+                          fontSize: "12px",
+                          color: "var(--text-gray)",
+                          margin: 0,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {soba.oglasNaslov}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
 
-                  <div
+          {/* CHAT MAIN */}
+          <div
+            className="chat-main"
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              minWidth: 0,
+            }}
+          >
+            {aktivnaSoba ? (
+              <>
+                {/* Chat Header */}
+                <div
+                  style={{
+                    padding: "15px 20px",
+                    borderBottom: "1px solid var(--glass-border)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "15px",
+                    background: "rgba(0,0,0,0.1)",
+                  }}
+                >
+                  <Link
+                    href="/poruke"
+                    className="mobile-back-btn"
+                    onClick={() => setAktivnaSoba(null)}
                     style={{
-                      padding: "12px 18px",
-                      borderRadius: "18px",
-                      fontSize: "14px",
-                      lineHeight: "1.4",
-                      background:
-                        poruka.posiljalac === "poslana"
-                          ? "var(--primary-orange)"
-                          : "rgba(255,255,255,0.08)",
                       color: "white",
-                      borderBottomRightRadius:
-                        poruka.posiljalac === "poslana" ? "4px" : "18px",
-                      borderBottomLeftRadius:
-                        poruka.posiljalac === "primljena" ? "4px" : "18px",
-                      boxShadow:
-                        poruka.posiljalac === "poslana"
-                          ? "0 4px 15px rgba(255, 87, 34, 0.3)"
-                          : "none",
+                      textDecoration: "none",
+                      marginRight: "10px",
+                      display: "none",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "32px",
+                      height: "32px",
+                      borderRadius: "50%",
+                      background: "rgba(255,255,255,0.05)",
                     }}
                   >
-                    {poruka.tekst}
-                    <span
-                      style={{
-                        fontSize: "10px",
-                        opacity: 0.8,
-                        marginTop: "5px",
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        alignItems: "center",
-                        gap: "2px",
-                      }}
+                    <i className="fa-solid fa-arrow-left"></i>
+                  </Link>
+                  <div>
+                    <h3 style={{ fontSize: "16px", color: "white", margin: 0 }}>
+                      Razgovor
+                    </h3>
+                    <p
+                      style={{ fontSize: "12px", color: "#4CAF50", margin: 0 }}
                     >
-                      {poruka.vrijeme}
-                      {poruka.posiljalac === "poslana" && renderStatus(poruka.status)}
-                    </span>
+                      Aktivan razgovor
+                    </p>
                   </div>
                 </div>
-              ))}
-              <div ref={chatEndRef} />
-            </div>
 
-            {/* Chat Input */}
-            <div
-              style={{
-                padding: "15px 20px",
-                borderTop: "1px solid var(--glass-border)",
-                display: "flex",
-                gap: "10px",
-                alignItems: "center",
-                background: "rgba(0,0,0,0.1)",
-              }}
-            >
-              <input
-                type="text"
-                value={novaPoruka}
-                onChange={(e) => setNovaPoruka(e.target.value)}
-                onKeyDown={handleKeyPress}
-                placeholder="Napiši poruku..."
+                {/* Chat Messages */}
+                <div
+                  style={{
+                    flex: 1,
+                    padding: "20px",
+                    overflowY: "auto",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "15px",
+                  }}
+                >
+                  {poruke.map((poruka) => {
+                    const jeMoja = poruka.posiljalac_id === userId;
+                    return (
+                      <div
+                        key={poruka.id}
+                        style={{
+                          maxWidth: "70%",
+                          padding: "12px 18px",
+                          borderRadius: "18px",
+                          fontSize: "14px",
+                          lineHeight: "1.4",
+                          position: "relative",
+                          background: jeMoja
+                            ? "var(--primary-orange)"
+                            : "rgba(255,255,255,0.08)",
+                          color: "white",
+                          alignSelf: jeMoja ? "flex-end" : "flex-start",
+                          borderBottomLeftRadius: jeMoja ? "18px" : "4px",
+                          borderBottomRightRadius: jeMoja ? "4px" : "18px",
+                          boxShadow: jeMoja
+                            ? "0 4px 15px rgba(255, 87, 34, 0.3)"
+                            : "none",
+                        }}
+                      >
+                        {poruka.sadrzaj}
+                        <span
+                          style={{
+                            fontSize: "10px",
+                            opacity: 0.6,
+                            marginTop: "5px",
+                            display: "block",
+                            textAlign: "right",
+                          }}
+                        >
+                          {new Date(poruka.poslano_u).toLocaleTimeString(
+                            "bs-BA",
+                            { hour: "2-digit", minute: "2-digit" },
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* Chat Input */}
+                <div
+                  style={{
+                    padding: "15px 20px",
+                    borderTop: "1px solid var(--glass-border)",
+                    display: "flex",
+                    gap: "10px",
+                    alignItems: "center",
+                    background: "rgba(0,0,0,0.1)",
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={novaPoruka}
+                    onChange={(e) => setNovaPoruka(e.target.value)}
+                    onKeyDown={handleKeyPress}
+                    placeholder="Napiši poruku..."
+                    style={{
+                      flex: 1,
+                      background: "rgba(255,255,255,0.05)",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      borderRadius: "20px",
+                      padding: "12px 20px",
+                      color: "white",
+                      outline: "none",
+                      fontSize: "14px",
+                    }}
+                  />
+                  <button
+                    onClick={handlePosalji}
+                    style={{
+                      width: "45px",
+                      height: "45px",
+                      borderRadius: "50%",
+                      background: "var(--primary-orange)",
+                      color: "white",
+                      border: "none",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                      boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)",
+                    }}
+                  >
+                    <i className="fa-solid fa-paper-plane"></i>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div
                 style={{
                   flex: 1,
-                  background: "rgba(255,255,255,0.05)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: "20px",
-                  padding: "12px 20px",
-                  color: "white",
-                  outline: "none",
-                  fontSize: "14px",
-                }}
-              />
-              <button
-                onClick={handlePosalji}
-                style={{
-                  width: "45px",
-                  height: "45px",
-                  borderRadius: "50%",
-                  background: "var(--primary-orange)",
-                  color: "white",
-                  border: "none",
-                  cursor: "pointer",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  flexShrink: 0,
-                  boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)",
+                  color: "var(--text-gray)",
                 }}
               >
-                <i className="fa-solid fa-paper-plane"></i>
-              </button>
-            </div>
+                <p>Izaberi razgovor sa lijeve strane.</p>
+              </div>
+            )}
           </div>
         </div>
       </main>
+
+      <nav className="mobile-bottom-nav">
+        <Link href="/" className="nav-item">
+          <i className="fa-solid fa-house"></i>
+          <span>Početna</span>
+        </Link>
+        <Link href="/svioglasi" className="nav-item">
+          <i className="fa-solid fa-magnifying-glass"></i>
+          <span>Istraži</span>
+        </Link>
+        <Link href="/dodaj" className="nav-item">
+          <i className="fa-solid fa-plus-circle"></i>
+          <span>Dodaj</span>
+        </Link>
+        <Link href="/poruke" className="nav-item active">
+          <i className="fa-solid fa-comments"></i>
+          <span>Poruke</span>
+        </Link>
+        <Link href="/profil" className="nav-item">
+          <i className="fa-regular fa-user"></i>
+          <span>Profil</span>
+        </Link>
+      </nav>
     </>
   );
 }
