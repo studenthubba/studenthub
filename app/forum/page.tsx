@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
+import Toast from "../Toast"; // DODANO
 
 export default function ForumPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -11,6 +12,16 @@ export default function ForumPage() {
   const [teme, setTeme] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // NOVO: Stanja za pretragu i filtere
+  const [pretraga, setPretraga] = useState("");
+  const [aktivniFilter, setAktivniFilter] = useState("Sve");
+
+  // NOVO: Stanje za Toast
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error" | "info";
+  } | null>(null);
 
   const supabase = createClient();
 
@@ -50,17 +61,18 @@ export default function ForumPage() {
       form.elements.namedItem("kategorija") as HTMLSelectElement
     ).value;
 
-    // Provjera da li je korisnik ulogovan
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      alert("Morate biti prijavljeni da biste započeli temu.");
+      setToast({
+        message: "Morate biti prijavljeni da biste započeli temu.",
+        type: "error",
+      });
       setSaving(false);
       return;
     }
 
-    // Nalazimo ID korisnika u tabeli 'korisnici'
     const { data: korisnik } = await supabase
       .from("korisnici")
       .select("id")
@@ -68,19 +80,17 @@ export default function ForumPage() {
       .single();
 
     if (!korisnik) {
-      alert("Greška: Korisnik nije pronađen.");
+      setToast({ message: "Greška: Korisnik nije pronađen.", type: "error" });
       setSaving(false);
       return;
     }
 
-    // Nalazimo ID kategorije na osnovu izabranog naziva
     const { data: kategorija } = await supabase
       .from("forum_kategorije")
       .select("id")
       .eq("naziv", kategorijaNaziv)
       .single();
 
-    // Upisujemo u tabelu forum_teme
     const { error } = await supabase.from("forum_teme").insert({
       naslov: naslov,
       kategorija_id: kategorija?.id || null,
@@ -89,13 +99,16 @@ export default function ForumPage() {
     });
 
     if (error) {
-      alert("Greška pri objavi: " + error.message);
+      setToast({
+        message: "Greška pri objavi: " + error.message,
+        type: "error",
+      });
       setSaving(false);
     } else {
-      alert("Tema uspješno objavljena!");
+      setToast({ message: "Tema uspješno objavljena!", type: "success" });
       setIsModalOpen(false);
       form.reset();
-      fetchTeme(); // Osvježavamo listu tema bez reloada stranice
+      fetchTeme();
       setSaving(false);
     }
   };
@@ -111,6 +124,17 @@ export default function ForumPage() {
     });
   };
 
+  // NOVO: Filtriranje tema na osnovu pretrage i kategorije
+  const filtriraneTeme = teme.filter((tema) => {
+    const odgovaraPretrazi = tema.naslov
+      .toLowerCase()
+      .includes(pretraga.toLowerCase());
+    const kategorijaNaziv = tema.forum_kategorije?.naziv || "Općenito";
+    const odgovaraFilteru =
+      aktivniFilter === "Sve" || kategorijaNaziv === aktivniFilter;
+    return odgovaraPretrazi && odgovaraFilteru;
+  });
+
   if (loading)
     return (
       <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
@@ -125,6 +149,15 @@ export default function ForumPage() {
         <div className="shape shape-2"></div>
         <div className="shape shape-3"></div>
       </div>
+
+      {/* TOAST NOTIFIKACIJA */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
 
       <Header />
 
@@ -183,8 +216,117 @@ export default function ForumPage() {
           </button>
         </div>
 
+        {/* PRETRAGA I FILTERI */}
+        <div
+          style={{
+            marginBottom: "30px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "20px",
+          }}
+        >
+          {/* Search Bar */}
+          <div
+            style={{
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              background: "var(--glass-bg)",
+              backdropFilter: "var(--glass-blur)",
+              border: "1px solid var(--glass-border)",
+              borderRadius: "16px",
+              padding: "5px",
+              maxWidth: "700px",
+              boxShadow: "var(--glass-shadow)",
+            }}
+          >
+            <i
+              className="fa-solid fa-magnifying-glass"
+              style={{
+                position: "absolute",
+                left: "20px",
+                color: "var(--text-gray)",
+              }}
+            ></i>
+            <input
+              type="text"
+              placeholder="Pretraži teme..."
+              value={pretraga}
+              onChange={(e) => setPretraga(e.target.value)}
+              style={{
+                width: "100%",
+                background: "transparent",
+                border: "none",
+                padding: "15px 15px 15px 50px",
+                color: "white",
+                fontSize: "15px",
+                outline: "none",
+              }}
+            />
+            <button
+              style={{
+                background: "var(--primary-orange)",
+                color: "white",
+                border: "none",
+                padding: "12px 25px",
+                borderRadius: "12px",
+                fontWeight: "600",
+                cursor: "pointer",
+              }}
+            >
+              Pretraži
+            </button>
+          </div>
+
+          {/* Filteri (Tagovi) */}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              gap: "12px",
+              overflowX: "auto",
+              paddingBottom: "10px",
+            }}
+          >
+            {[
+              "Sve",
+              "Općenito",
+              "ETF Sarajevo",
+              "Ekonomski fakultet",
+              "Pravni fakultet",
+              "Stanovi i cimeri",
+              "Sport",
+              "Ispiti i skripte",
+            ].map((filter) => (
+              <div
+                key={filter}
+                onClick={() => setAktivniFilter(filter)}
+                style={{
+                  background:
+                    aktivniFilter === filter
+                      ? "var(--primary-orange)"
+                      : "var(--glass-bg)",
+                  border: `1px solid ${aktivniFilter === filter ? "var(--primary-orange)" : "var(--glass-border)"}`,
+                  color:
+                    aktivniFilter === filter ? "white" : "var(--text-gray)",
+                  padding: "8px 18px",
+                  borderRadius: "50px",
+                  fontSize: "13px",
+                  fontWeight: "500",
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                  transition: "var(--transition)",
+                }}
+              >
+                {filter}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* LISTA TEMA */}
         <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
-          {teme.length === 0 ? (
+          {filtriraneTeme.length === 0 ? (
             <div
               style={{
                 textAlign: "center",
@@ -201,12 +343,12 @@ export default function ForumPage() {
                 }}
               ></i>
               <h3 style={{ fontSize: "20px", color: "white" }}>
-                Nema aktivnih tema.
+                Nema pronađenih tema.
               </h3>
-              <p>Budi prvi koji će započeti diskusiju!</p>
+              <p>Pokušajte promijeniti pretragu ili filter.</p>
             </div>
           ) : (
-            teme.map((tema) => (
+            filtriraneTeme.map((tema) => (
               <Link
                 key={tema.id}
                 href={`/tema/${tema.id}`}
@@ -334,6 +476,7 @@ export default function ForumPage() {
         </div>
       </main>
 
+      {/* MODAL ZA NOVU TEMU */}
       {isModalOpen && (
         <div
           style={{
