@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
-import Toast from "../Toast"; // DODANO
+import Toast from "../Toast";
 
 export default function ForumPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -13,11 +13,11 @@ export default function ForumPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // NOVO: Stanja za pretragu i filtere
+  // Stanja za pretragu i filtere
   const [pretraga, setPretraga] = useState("");
   const [aktivniFilter, setAktivniFilter] = useState("Sve");
 
-  // NOVO: Stanje za Toast
+  // Stanje za Toast
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error" | "info";
@@ -27,7 +27,7 @@ export default function ForumPage() {
 
   // 1. Učitavamo teme iz baze
   const fetchTeme = async () => {
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from("forum_teme")
       .select(
         `
@@ -37,7 +37,7 @@ export default function ForumPage() {
         kreirano_u,
         forum_kategorije (naziv),
         korisnici (ime, prezime)
-      `,
+      `
       )
       .order("kreirano_u", { ascending: false });
 
@@ -55,20 +55,12 @@ export default function ForumPage() {
     setSaving(true);
 
     const form = e.currentTarget;
-    const naslov = (form.elements.namedItem("naslov") as HTMLInputElement)
-      .value;
-    const kategorijaNaziv = (
-      form.elements.namedItem("kategorija") as HTMLSelectElement
-    ).value;
+    const naslov = (form.elements.namedItem("naslov") as HTMLInputElement).value;
+    const kategorijaNaziv = (form.elements.namedItem("kategorija") as HTMLSelectElement).value;
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      setToast({
-        message: "Morate biti prijavljeni da biste započeli temu.",
-        type: "error",
-      });
+      setToast({ message: "Morate biti prijavljeni da biste započeli temu.", type: "error" });
       setSaving(false);
       return;
     }
@@ -99,10 +91,7 @@ export default function ForumPage() {
     });
 
     if (error) {
-      setToast({
-        message: "Greška pri objavi: " + error.message,
-        type: "error",
-      });
+      setToast({ message: "Greška pri objavi: " + error.message, type: "error" });
       setSaving(false);
     } else {
       setToast({ message: "Tema uspješno objavljena!", type: "success" });
@@ -124,16 +113,30 @@ export default function ForumPage() {
     });
   };
 
-  // NOVO: Filtriranje tema na osnovu pretrage i kategorije
+  // Filtriranje tema
   const filtriraneTeme = teme.filter((tema) => {
-    const odgovaraPretrazi = tema.naslov
-      .toLowerCase()
-      .includes(pretraga.toLowerCase());
+    const odgovaraPretrazi = tema.naslov.toLowerCase().includes(pretraga.toLowerCase());
     const kategorijaNaziv = tema.forum_kategorije?.naziv || "Općenito";
-    const odgovaraFilteru =
-      aktivniFilter === "Sve" || kategorijaNaziv === aktivniFilter;
+    const odgovaraFilteru = aktivniFilter === "Sve" || kategorijaNaziv === aktivniFilter;
     return odgovaraPretrazi && odgovaraFilteru;
   });
+
+  // Broj tema po kategoriji (za prikaz u filterima)
+  const brojTemaPoKategoriji = (kategorija: string) => {
+    if (kategorija === "Sve") return teme.length;
+    return teme.filter((t) => (t.forum_kategorije?.naziv || "Općenito") === kategorija).length;
+  };
+
+  const filteri = [
+    "Sve",
+    "Općenito",
+    "ETF Sarajevo",
+    "Ekonomski fakultet",
+    "Pravni fakultet",
+    "Stanovi i cimeri",
+    "Sport",
+    "Ispiti i skripte",
+  ];
 
   if (loading)
     return (
@@ -150,13 +153,8 @@ export default function ForumPage() {
         <div className="shape shape-3"></div>
       </div>
 
-      {/* TOAST NOTIFIKACIJA */}
       {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
+        <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
       )}
 
       <Header />
@@ -170,6 +168,7 @@ export default function ForumPage() {
           paddingBottom: "100px",
         }}
       >
+        {/* HEADER SEKCIJA */}
         <div
           style={{
             display: "flex",
@@ -217,14 +216,8 @@ export default function ForumPage() {
         </div>
 
         {/* PRETRAGA I FILTERI */}
-        <div
-          style={{
-            marginBottom: "30px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "20px",
-          }}
-        >
+        <div style={{ marginBottom: "30px", display: "flex", flexDirection: "column", gap: "20px" }}>
+          
           {/* Search Bar */}
           <div
             style={{
@@ -242,15 +235,11 @@ export default function ForumPage() {
           >
             <i
               className="fa-solid fa-magnifying-glass"
-              style={{
-                position: "absolute",
-                left: "20px",
-                color: "var(--text-gray)",
-              }}
+              style={{ position: "absolute", left: "20px", color: "var(--text-gray)" }}
             ></i>
             <input
               type="text"
-              placeholder="Pretraži teme..."
+              placeholder="Pretraži teme po naslovu..."
               value={pretraga}
               onChange={(e) => setPretraga(e.target.value)}
               style={{
@@ -263,6 +252,23 @@ export default function ForumPage() {
                 outline: "none",
               }}
             />
+            {pretraga && (
+              <button
+                onClick={() => setPretraga("")}
+                style={{
+                  background: "transparent",
+                  color: "var(--text-gray)",
+                  border: "none",
+                  padding: "10px",
+                  cursor: "pointer",
+                  fontSize: "16px",
+                }}
+                title="Očisti pretragu"
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            )}
+            {/* DUGME "PRETRAŽI" */}
             <button
               style={{
                 background: "var(--primary-orange)",
@@ -272,13 +278,15 @@ export default function ForumPage() {
                 borderRadius: "12px",
                 fontWeight: "600",
                 cursor: "pointer",
+                marginLeft: "5px",
+                whiteSpace: "nowrap",
               }}
             >
               Pretraži
             </button>
           </div>
 
-          {/* Filteri (Tagovi) */}
+          {/* Filteri (Tagovi) sa brojem tema */}
           <div
             style={{
               display: "flex",
@@ -286,29 +294,17 @@ export default function ForumPage() {
               gap: "12px",
               overflowX: "auto",
               paddingBottom: "10px",
+              scrollbarWidth: "none",
             }}
           >
-            {[
-              "Sve",
-              "Općenito",
-              "ETF Sarajevo",
-              "Ekonomski fakultet",
-              "Pravni fakultet",
-              "Stanovi i cimeri",
-              "Sport",
-              "Ispiti i skripte",
-            ].map((filter) => (
+            {filteri.map((filter) => (
               <div
                 key={filter}
                 onClick={() => setAktivniFilter(filter)}
                 style={{
-                  background:
-                    aktivniFilter === filter
-                      ? "var(--primary-orange)"
-                      : "var(--glass-bg)",
+                  background: aktivniFilter === filter ? "var(--primary-orange)" : "var(--glass-bg)",
                   border: `1px solid ${aktivniFilter === filter ? "var(--primary-orange)" : "var(--glass-border)"}`,
-                  color:
-                    aktivniFilter === filter ? "white" : "var(--text-gray)",
+                  color: aktivniFilter === filter ? "white" : "var(--text-gray)",
                   padding: "8px 18px",
                   borderRadius: "50px",
                   fontSize: "13px",
@@ -316,9 +312,24 @@ export default function ForumPage() {
                   whiteSpace: "nowrap",
                   cursor: "pointer",
                   transition: "var(--transition)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
                 }}
               >
                 {filter}
+                {brojTemaPoKategoriji(filter) > 0 && (
+                  <span
+                    style={{
+                      background: aktivniFilter === filter ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.1)",
+                      padding: "1px 6px",
+                      borderRadius: "10px",
+                      fontSize: "11px",
+                    }}
+                  >
+                    {brojTemaPoKategoriji(filter)}
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -327,33 +338,17 @@ export default function ForumPage() {
         {/* LISTA TEMA */}
         <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
           {filtriraneTeme.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "50px",
-                color: "var(--text-gray)",
-              }}
-            >
+            <div style={{ textAlign: "center", padding: "50px", color: "var(--text-gray)" }}>
               <i
                 className="fa-solid fa-comments"
-                style={{
-                  fontSize: "50px",
-                  marginBottom: "20px",
-                  color: "var(--primary-orange)",
-                }}
+                style={{ fontSize: "50px", marginBottom: "20px", color: "var(--primary-orange)" }}
               ></i>
-              <h3 style={{ fontSize: "20px", color: "white" }}>
-                Nema pronađenih tema.
-              </h3>
+              <h3 style={{ fontSize: "20px", color: "white" }}>Nema pronađenih tema.</h3>
               <p>Pokušajte promijeniti pretragu ili filter.</p>
             </div>
           ) : (
             filtriraneTeme.map((tema) => (
-              <Link
-                key={tema.id}
-                href={`/tema/${tema.id}`}
-                style={{ textDecoration: "none" }}
-              >
+              <Link key={tema.id} href={`/tema/${tema.id}`} style={{ textDecoration: "none" }}>
                 <div
                   style={{
                     background: "var(--glass-bg)",
@@ -366,15 +361,13 @@ export default function ForumPage() {
                     alignItems: "center",
                     transition: "var(--transition)",
                   }}
-                  className="hover:border-orange-500"
                 >
                   <div
                     style={{
                       width: "50px",
                       height: "50px",
                       borderRadius: "12px",
-                      background:
-                        "linear-gradient(135deg, var(--primary-orange), var(--gradient-end))",
+                      background: "linear-gradient(135deg, var(--primary-orange), var(--gradient-end))",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -386,14 +379,7 @@ export default function ForumPage() {
                     <i className="fa-solid fa-comment-dots"></i>
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: "18px",
-                        fontWeight: "600",
-                        marginBottom: "5px",
-                        color: "white",
-                      }}
-                    >
+                    <div style={{ fontSize: "18px", fontWeight: "600", marginBottom: "5px", color: "white" }}>
                       {tema.naslov}
                     </div>
                     <div
@@ -406,35 +392,14 @@ export default function ForumPage() {
                         flexWrap: "wrap",
                       }}
                     >
-                      <span
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "5px",
-                        }}
-                      >
-                        <i className="fa-regular fa-user"></i>{" "}
-                        {tema.korisnici?.ime} {tema.korisnici?.prezime}
+                      <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                        <i className="fa-regular fa-user"></i> {tema.korisnici?.ime} {tema.korisnici?.prezime}
                       </span>
-                      <span
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "5px",
-                        }}
-                      >
-                        <i className="fa-regular fa-clock"></i>{" "}
-                        {formatirajDatum(tema.kreirano_u)}
+                      <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                        <i className="fa-regular fa-clock"></i> {formatirajDatum(tema.kreirano_u)}
                       </span>
-                      <span
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "5px",
-                        }}
-                      >
-                        <i className="fa-solid fa-tag"></i>{" "}
-                        {tema.forum_kategorije?.naziv || "Općenito"}
+                      <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                        <i className="fa-solid fa-tag"></i> {tema.forum_kategorije?.naziv || "Općenito"}
                       </span>
                     </div>
                   </div>
@@ -449,22 +414,10 @@ export default function ForumPage() {
                     }}
                   >
                     <div style={{ textAlign: "center" }}>
-                      <h4
-                        style={{
-                          fontSize: "18px",
-                          color: "var(--primary-orange)",
-                          marginBottom: "2px",
-                        }}
-                      >
+                      <h4 style={{ fontSize: "18px", color: "var(--primary-orange)", marginBottom: "2px" }}>
                         0
                       </h4>
-                      <p
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--text-gray)",
-                          textTransform: "uppercase",
-                        }}
-                      >
+                      <p style={{ fontSize: "11px", color: "var(--text-gray)", textTransform: "uppercase" }}>
                         Odgovora
                       </p>
                     </div>
@@ -543,19 +496,9 @@ export default function ForumPage() {
               </p>
             </div>
 
-            <form
-              onSubmit={handleNovaTema}
-              style={{ display: "flex", flexDirection: "column", gap: "15px" }}
-            >
+            <form onSubmit={handleNovaTema} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    color: "var(--text-gray)",
-                    marginBottom: "5px",
-                  }}
-                >
+                <label style={{ display: "block", fontSize: "13px", color: "var(--text-gray)", marginBottom: "5px" }}>
                   Naslov teme
                 </label>
                 <input
@@ -575,14 +518,7 @@ export default function ForumPage() {
                 />
               </div>
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    color: "var(--text-gray)",
-                    marginBottom: "5px",
-                  }}
-                >
+                <label style={{ display: "block", fontSize: "13px", color: "var(--text-gray)", marginBottom: "5px" }}>
                   Kategorija
                 </label>
                 <select
@@ -599,42 +535,11 @@ export default function ForumPage() {
                     cursor: "pointer",
                   }}
                 >
-                  <option value="Općenito" style={{ background: "#1E1E32" }}>
-                    Općenito
-                  </option>
-                  <option
-                    value="ETF Sarajevo"
-                    style={{ background: "#1E1E32" }}
-                  >
-                    ETF Sarajevo
-                  </option>
-                  <option
-                    value="Ekonomski fakultet"
-                    style={{ background: "#1E1E32" }}
-                  >
-                    Ekonomski fakultet
-                  </option>
-                  <option
-                    value="Pravni fakultet"
-                    style={{ background: "#1E1E32" }}
-                  >
-                    Pravni fakultet
-                  </option>
-                  <option
-                    value="Stanovi i cimeri"
-                    style={{ background: "#1E1E32" }}
-                  >
-                    Stanovi i cimeri
-                  </option>
-                  <option value="Sport" style={{ background: "#1E1E32" }}>
-                    Sport
-                  </option>
-                  <option
-                    value="Ispiti i skripte"
-                    style={{ background: "#1E1E32" }}
-                  >
-                    Ispiti i skripte
-                  </option>
+                  {filteri.filter((f) => f !== "Sve").map((f) => (
+                    <option key={f} value={f} style={{ background: "#1E1E32" }}>
+                      {f}
+                    </option>
+                  ))}
                 </select>
               </div>
               <button
@@ -661,29 +566,6 @@ export default function ForumPage() {
           </div>
         </div>
       )}
-
-      <nav className="mobile-bottom-nav">
-        <Link href="/" className="nav-item">
-          <i className="fa-solid fa-house"></i>
-          <span>Početna</span>
-        </Link>
-        <Link href="/svioglasi" className="nav-item">
-          <i className="fa-solid fa-magnifying-glass"></i>
-          <span>Istraži</span>
-        </Link>
-        <Link href="/dodaj" className="nav-item">
-          <i className="fa-solid fa-plus-circle"></i>
-          <span>Dodaj</span>
-        </Link>
-        <Link href="/poruke" className="nav-item">
-          <i className="fa-solid fa-comments"></i>
-          <span>Poruke</span>
-        </Link>
-        <Link href="/profil" className="nav-item">
-          <i className="fa-regular fa-user"></i>
-          <span>Profil</span>
-        </Link>
-      </nav>
     </>
   );
 }

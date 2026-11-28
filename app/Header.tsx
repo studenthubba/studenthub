@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createClient } from "../lib/supabase";
@@ -14,13 +14,67 @@ export default function Header() {
   const [tipNaloga, setTipNaloga] = useState<"student" | "firma">("student");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
+  const [userRole, setUserRole] = useState<"student" | "firma" | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fakulteti, setFakulteti] = useState<any[]>([]);
+
+  // --- STANJA ZA NOTIFIKACIJE ---
+  const [notifOpen, setNotifOpen] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [notifikacije, setNotifikacije] = useState<any[]>([]);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  // Zatvaranje dropdown-a klikom van njega
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Učitavanje notifikacija iz baze
+  const fetchNotifikacije = async (korisnikId: number) => {
+    const { data } = await supabase
+      .from("notifikacije")
+      .select("*")
+      .eq("korisnik_id", korisnikId)
+      .order("kreirano_u", { ascending: false })
+      .limit(10);
+
+    if (data) setNotifikacije(data);
+  };
 
   useEffect(() => {
     const init = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      setUser(session?.user || null);
+      const currentUser = session?.user || null;
+      setUser(currentUser);
+
+      if (currentUser) {
+        const metaRole = currentUser.user_metadata?.uloga;
+        if (metaRole === "firma" || metaRole === "student") {
+          setUserRole(metaRole);
+        }
+
+        const { data: korisnik } = await supabase
+          .from("korisnici")
+          .select("id, uloga")
+          .eq("auth_user_id", currentUser.id)
+          .single();
+
+        if (korisnik?.uloga === "firma" || korisnik?.uloga === "student") {
+          setUserRole(korisnik.uloga);
+        }
+
+        if (korisnik?.id) {
+          fetchNotifikacije(korisnik.id);
+        }
+      } else {
+        setUserRole(null);
+      }
 
       const { data: fakultetiData } = await supabase
         .from("fakulteti")
@@ -33,7 +87,30 @@ export default function Header() {
     init();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null);
+      const currentUser = session?.user || null;
+      setUser(currentUser);
+
+      if (currentUser) {
+        const metaRole = currentUser.user_metadata?.uloga;
+        if (metaRole === "firma" || metaRole === "student") {
+          setUserRole(metaRole);
+        }
+
+        supabase
+          .from("korisnici")
+          .select("id, uloga")
+          .eq("auth_user_id", currentUser.id)
+          .single()
+          .then(({ data }) => {
+            if (data?.uloga === "firma" || data?.uloga === "student") {
+              setUserRole(data.uloga);
+            }
+            if (data?.id) fetchNotifikacije(data.id);
+          });
+      } else {
+        setUserRole(null);
+        setNotifikacije([]);
+      }
     });
 
     return () => {
@@ -104,10 +181,45 @@ export default function Header() {
     }
   };
 
+  // Označavanje pojedinačne notifikacije kao pročitane
+  const oznaciKaoProcitano = async (id: number) => {
+    setNotifikacije((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, procitano: true } : n))
+    );
+    await supabase.from("notifikacije").update({ procitano: true }).eq("id", id);
+  };
+
+  // Označavanje svih notifikacija kao pročitanih
+  const oznaciSveProcitano = async () => {
+    const neprocitane = notifikacije.filter((n) => !n.procitano);
+    if (neprocitane.length === 0) return;
+
+    setNotifikacije((prev) => prev.map((n) => ({ ...n, procitano: true })));
+
+    const ids = neprocitane.map((n) => n.id);
+    await supabase.from("notifikacije").update({ procitano: true }).in("id", ids);
+  };
+
+  const neprocitane = notifikacije.filter((n) => !n.procitano).length;
+
+  const formatirajVrijeme = (datum: string) => {
+    const d = new Date(datum);
+    return d.toLocaleDateString("bs-BA", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  };
+
+  // Pomoćna funkcija za određivanje ikonice na osnovu naslova
+  const getIkonica = (naslov: string) => {
+    const n = naslov.toLowerCase();
+    if (n.includes("poruk")) return { ikona: "fa-comment", boja: "#2575fc" };
+    if (n.includes("verifik")) return { ikona: "fa-check", boja: "#2ECC71" };
+    if (n.includes("forum") || n.includes("tem")) return { ikona: "fa-comments", boja: "var(--primary-orange)" };
+    if (n.includes("oglas") || n.includes("stan")) return { ikona: "fa-house", boja: "#6a11cb" };
+    return { ikona: "fa-bell", boja: "#FFB020" };
+  };
+
   return (
     <>
       <style jsx>{`
-        /* Ova pravila važe samo na mobilnom (max 768px) */
         @media (max-width: 768px) {
           .mobile-bottom-nav {
             display: flex !important;
@@ -124,8 +236,6 @@ export default function Header() {
             z-index: 9999;
           }
         }
-        
-        /* Na desktopu sklanjamo mobilnu navigaciju */
         @media (min-width: 769px) {
           .mobile-bottom-nav {
             display: none !important;
@@ -133,7 +243,16 @@ export default function Header() {
         }
       `}</style>
 
-      <nav className="top-nav">
+      {/* DODATI INLINE STILOVI ZA BLUR EFEKAT */}
+      <nav className="top-nav" style={{ 
+        position: "sticky", 
+        top: 0, 
+        zIndex: 1000, 
+        backdropFilter: "blur(12px)", 
+        WebkitBackdropFilter: "blur(12px)", 
+        background: "rgba(15, 15, 30, 0.75)",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.05)"
+      }}>
         <div className="nav-container">
           <div className="logo-area">
             <div className="logo-icon"><i className="fa-solid fa-graduation-cap"></i></div>
@@ -144,7 +263,9 @@ export default function Header() {
             <Link href="/svioglasi" className={pathname === "/svioglasi" ? "active" : ""}>Svi oglasi</Link>
             <Link href="/poslovi" className={pathname === "/poslovi" ? "active" : ""}>Poslovi</Link>
             <Link href="/skripte" className={pathname === "/skripte" ? "active" : ""}>Skripte</Link>
-            <Link href="/cimeri" className={pathname === "/cimeri" ? "active" : ""}>Cimeri</Link>
+            {userRole !== "firma" && (
+              <Link href="/cimeri" className={pathname === "/cimeri" ? "active" : ""}>Cimeri</Link>
+            )}
             <Link href="/forum" className={pathname === "/forum" ? "active" : ""}>Forum</Link>
           </div>
           <div className="nav-actions">
@@ -155,6 +276,121 @@ export default function Header() {
               </>
             ) : (
               <>
+                {/* ZVONO ZA NOTIFIKACIJE */}
+                <div ref={notifRef} style={{ position: "relative" }}>
+                  <button
+                    onClick={() => setNotifOpen(!notifOpen)}
+                    className="btn-icon"
+                    title="Notifikacije"
+                    style={{ position: "relative" }}
+                  >
+                    <i className="fa-solid fa-bell"></i>
+                    {neprocitane > 0 && (
+                      <span style={{
+                        position: "absolute",
+                        top: "-4px",
+                        right: "-4px",
+                        background: "#FF3B30",
+                        color: "white",
+                        fontSize: "10px",
+                        fontWeight: "bold",
+                        borderRadius: "50%",
+                        width: "18px",
+                        height: "18px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        border: "2px solid var(--bg-dark)",
+                      }}>
+                        {neprocitane > 9 ? "9+" : neprocitane}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* DROPDOWN NOTIFIKACIJA */}
+                  {notifOpen && (
+                    <div style={{
+                      position: "absolute",
+                      top: "50px",
+                      right: "0",
+                      width: "340px",
+                      background: "rgba(20, 20, 40, 0.98)",
+                      backdropFilter: "blur(20px)",
+                      border: "1px solid var(--glass-border)",
+                      borderRadius: "16px",
+                      boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
+                      zIndex: 2000,
+                      overflow: "hidden",
+                    }}>
+                      <div style={{
+                        padding: "15px",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        borderBottom: "1px solid rgba(255,255,255,0.1)",
+                      }}>
+                        <h4 style={{ color: "white", fontSize: "14px", margin: 0 }}>Notifikacije</h4>
+                        {neprocitane > 0 && (
+                          <button
+                            onClick={oznaciSveProcitano}
+                            style={{ background: "transparent", border: "none", color: "var(--primary-orange)", fontSize: "12px", cursor: "pointer" }}
+                          >
+                            Označi sve
+                          </button>
+                        )}
+                      </div>
+
+                      <div style={{ maxHeight: "350px", overflowY: "auto" }}>
+                        {notifikacije.length === 0 ? (
+                          <p style={{ padding: "20px", textAlign: "center", color: "var(--text-gray)", fontSize: "13px" }}>
+                            Nema notifikacija.
+                          </p>
+                        ) : (
+                          notifikacije.map((n) => (
+                            <div
+                              key={n.id}
+                              onClick={() => oznaciKaoProcitano(n.id)}
+                              style={{
+                                padding: "12px 15px",
+                                display: "flex",
+                                gap: "12px",
+                                alignItems: "flex-start",
+                                cursor: "pointer",
+                                background: n.procitano ? "transparent" : "rgba(255,87,34,0.08)",
+                                borderBottom: "1px solid rgba(255,255,255,0.03)",
+                                transition: "background 0.2s",
+                              }}
+                            >
+                              <div style={{
+                                width: "36px",
+                                height: "36px",
+                                borderRadius: "50%",
+                                background: getIkonica(n.naslov).boja,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                color: "white",
+                                fontSize: "14px",
+                                flexShrink: 0,
+                              }}>
+                                <i className={`fa-solid ${getIkonica(n.naslov).ikona}`}></i>
+                              </div>
+                              <div style={{ flex: 1 }}>
+                                <h5 style={{ color: "white", fontSize: "13px", fontWeight: "600", margin: "0 0 2px 0" }}>{n.naslov}</h5>
+                                <p style={{ color: "var(--text-gray)", fontSize: "12px", margin: "0 0 4px 0", lineHeight: 1.3 }}>{n.sadrzaj}</p>
+                                <span style={{ fontSize: "10px", color: "var(--text-gray)", opacity: 0.7 }}>{n.kreirano_u ? formatirajVrijeme(n.kreirano_u) : ""}</span>
+                              </div>
+                              {!n.procitano && (
+                                <div style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--primary-orange)", marginTop: "6px", flexShrink: 0 }}></div>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <Link href="/dodaj" className="btn-icon" title="Dodaj oglas">
                   <i className="fa-solid fa-plus"></i>
                 </Link>
@@ -180,19 +416,16 @@ export default function Header() {
 
       {/* MOBILNA DONJA NAVIGACIJA */}
       <nav className="mobile-bottom-nav">
-        
         <Link href="/" className={`nav-item ${pathname === "/" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: pathname === "/" ? "var(--primary-orange)" : "#B0B0C0", textDecoration: "none", fontSize: "11px" }}>
           <i className="fa-solid fa-house" style={{ fontSize: "20px" }}></i>
           <span>Početna</span>
         </Link>
         
-        {/* SVI OGLASI - Ikonica promijenjena u fa-list-ul */}
         <Link href="/svioglasi" className={`nav-item ${pathname === "/svioglasi" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: pathname === "/svioglasi" ? "var(--primary-orange)" : "#B0B0C0", textDecoration: "none", fontSize: "11px" }}>
           <i className="fa-solid fa-list-ul" style={{ fontSize: "20px" }}></i>
           <span>Svi oglasi</span>
         </Link>
 
-        {/* Centralno dugme za dodavanje */}
         {user ? (
           <Link href="/dodaj" className={`nav-item ${pathname === "/dodaj" ? "active" : ""}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", textDecoration: "none", marginTop: "-20px" }}>
             <div style={{ background: "var(--primary-orange)", width: "50px", height: "50px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 15px rgba(255, 87, 34, 0.4)", border: "4px solid #0a0a16" }}>

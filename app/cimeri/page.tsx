@@ -12,6 +12,7 @@ export default function CimeriPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [myProfile, setMyProfile] = useState<any>(null);
   const [userId, setUserId] = useState<number | null>(null);
+  const [isFirma, setIsFirma] = useState(false);
   const [mySlikaUrl, setMySlikaUrl] = useState<string | null>(null);
 
   // Osnovna polja
@@ -33,11 +34,13 @@ export default function CimeriPage() {
   const [uploadingSlika, setUploadingSlika] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // NOVO: Stanja za filtere
+  // Stanja za filtere
   const [filterBudzet, setFilterBudzet] = useState("");
   const [filterLokacija, setFilterLokacija] = useState("");
   const [filterPusac, setFilterPusac] = useState(false);
   const [filterLjubimci, setFilterLjubimci] = useState(false);
+  const [filterMirITisina, setFilterMirITisina] = useState(false);
+  const [filterZabave, setFilterZabave] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
 
   // Stanja za swipe
@@ -52,24 +55,47 @@ export default function CimeriPage() {
 
   const supabase = createClient();
 
+  const resetFilters = () => {
+    setFilterBudzet("");
+    setFilterLokacija("");
+    setFilterPusac(false);
+    setFilterLjubimci(false);
+    setFilterMirITisina(false);
+    setFilterZabave(false);
+    setCurrentIndex(0);
+  };
+
   useEffect(() => {
     const init = async () => {
-      // 1. Provjeravamo ko je ulogovan
       const {
         data: { session },
       } = await supabase.auth.getSession();
 
       if (session) {
+        const metaUloga = session.user.user_metadata?.uloga;
+
         const { data: korisnik } = await supabase
           .from("korisnici")
-          .select("id, slika_url")
+          .select("id, slika_url, uloga")
           .eq("auth_user_id", session.user.id)
           .single();
+
+        const firmaStatus =
+          korisnik?.uloga === "firma" || metaUloga === "firma";
+        setIsFirma(firmaStatus);
 
         if (korisnik) {
           setUserId(korisnik.id);
           setMySlikaUrl(korisnik.slika_url || null);
+        }
 
+        if (firmaStatus) {
+          setCards([]);
+          setLoading(false);
+          return;
+        }
+
+        if (korisnik) {
           const { data: profil } = await supabase
             .from("matchmaking_prefili")
             .select("*")
@@ -82,8 +108,6 @@ export default function CimeriPage() {
             setOpis(profil.opis || "");
             setTagovi(profil.lifestyle_tagovi || "");
             setPusac(profil.pusac || false);
-
-            // NOVO: Postavljanje novih polja iz profila
             setPol(profil.pol || "svejedno");
             setTraziCimera(profil.trazi_cimera || "svejedno");
             setDatumUseljenja(profil.datum_useljenja || "");
@@ -93,7 +117,6 @@ export default function CimeriPage() {
             setLjubimci(profil.ljubimci || false);
           }
 
-          // 2. Učitavamo profile, ALI preskačemo one koje smo već swipovali
           const { data: swipeOdluke } = await supabase
             .from("swipe_odluke")
             .select("oglas_id")
@@ -117,13 +140,12 @@ export default function CimeriPage() {
               pol,
               trazi_cimera,
               lokacija,
-              korisnici (id, ime, prezime, slika_url, grad)
+              korisnici (id, ime, prezime, slika_url, grad, uloga)
             `,
             )
             .neq("korisnik_id", korisnik.id)
             .limit(20);
 
-          // PRIMJENA FILTERA
           if (filterBudzet) {
             query = query.lte("budzet_max", parseFloat(filterBudzet));
           }
@@ -132,6 +154,12 @@ export default function CimeriPage() {
           }
           if (filterLjubimci) {
             query = query.eq("ljubimci", true);
+          }
+          if (filterMirITisina) {
+            query = query.eq("mir_i_tisina", true);
+          }
+          if (filterZabave) {
+            query = query.eq("zabave", true);
           }
           if (filterLokacija) {
             query = query.ilike("lokacija", `%${filterLokacija}%`);
@@ -148,10 +176,14 @@ export default function CimeriPage() {
           const { data: sviProfili } = await query;
 
           if (sviProfili) {
+            const samoStudenti = sviProfili.filter(
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (item: any) => item.korisnici?.uloga !== "firma",
+            );
+
             setCards(
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              sviProfili.map((item: any) => {
-                // Generisanje tagova na osnovu novih polja
+              samoStudenti.map((item: any) => {
                 const generisaniTagovi = [];
                 if (item.mir_i_tisina) generisaniTagovi.push("Mir i tišina");
                 if (item.zabave) generisaniTagovi.push("Zabave");
@@ -193,9 +225,16 @@ export default function CimeriPage() {
       setLoading(false);
     };
     init();
-  }, [supabase, filterBudzet, filterLokacija, filterPusac, filterLjubimci]);
+  }, [
+    supabase,
+    filterBudzet,
+    filterLokacija,
+    filterPusac,
+    filterLjubimci,
+    filterMirITisina,
+    filterZabave,
+  ]);
 
-  // NOVA FUNKCIJA: Upload profilne slike
   const handleUploadSlike = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const file = e.target.files[0];
@@ -203,6 +242,11 @@ export default function CimeriPage() {
 
     if (!userId) {
       alert("Morate biti prijavljeni!");
+      return;
+    }
+
+    if (isFirma) {
+      alert("Nalozi tipa Firma ne mogu uređivati profil za cimere.");
       return;
     }
 
@@ -242,6 +286,9 @@ export default function CimeriPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) return alert("Morate biti prijavljeni!");
+    if (isFirma) {
+      return alert("Nalozi tipa Firma ne mogu koristiti matchmaking za cimere.");
+    }
     setSaving(true);
 
     const { error } = await supabase.from("matchmaking_prefili").upsert(
@@ -271,8 +318,8 @@ export default function CimeriPage() {
     setSaving(false);
   };
 
-  // --- LOGIKA ZA SWIPE ---
   const handleSwipe = async (direction: "left" | "right" | "up") => {
+    if (isFirma) return;
     if (swipeDirection || currentIndex >= cards.length) return;
     setSwipeDirection(direction);
 
@@ -301,7 +348,7 @@ export default function CimeriPage() {
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (swipeDirection) return;
+    if (swipeDirection || isFirma) return;
     setIsDragging(true);
     setDragStartX(e.clientX);
     if (cardRef.current) {
@@ -353,653 +400,941 @@ export default function CimeriPage() {
           <h2>Nađi cimera</h2>
         </div>
 
-        {/* DUGME ZA PRIKAZ FILTERA */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            marginBottom: "20px",
-          }}
-        >
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            style={{
-              background: "var(--glass-bg)",
-              border: "1px solid var(--glass-border)",
-              color: "white",
-              padding: "10px 20px",
-              borderRadius: "12px",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              fontSize: "14px",
-              fontWeight: "500",
-            }}
-          >
-            <i className="fa-solid fa-filter"></i>
-            {showFilters ? "Sakrij filtere" : "Prikaži filtere"}
-          </button>
-        </div>
-
-        {/* FILTERI */}
-        {showFilters && (
+        {isFirma ? (
           <div
             style={{
-              maxWidth: "600px",
-              margin: "0 auto 30px auto",
-              background: "var(--glass-bg)",
-              backdropFilter: "var(--glass-blur)",
-              border: "1px solid var(--glass-border)",
-              borderRadius: "20px",
-              padding: "20px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "15px",
-            }}
-          >
-            <h4 style={{ color: "white", marginBottom: "5px" }}>
-              Filteri pretrage
-            </h4>
-
-            <div>
-              <label
-                style={{
-                  color: "var(--text-gray)",
-                  display: "block",
-                  marginBottom: "5px",
-                  fontSize: "13px",
-                }}
-              >
-                Maksimalni budžet (KM/mj)
-              </label>
-              <input
-                type="number"
-                value={filterBudzet}
-                onChange={(e) => setFilterBudzet(e.target.value)}
-                placeholder="npr. 300"
-                style={{
-                  width: "100%",
-                  padding: "10px",
-                  borderRadius: "8px",
-                  border: "1px solid #444",
-                  background: "#222",
-                  color: "white",
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                style={{
-                  color: "var(--text-gray)",
-                  display: "block",
-                  marginBottom: "5px",
-                  fontSize: "13px",
-                }}
-              >
-                Lokacija
-              </label>
-              <input
-                type="text"
-                value={filterLokacija}
-                onChange={(e) => setFilterLokacija(e.target.value)}
-                placeholder="npr. Sarajevo"
-                style={{
-                  width: "100%",
-                  padding: "10px",
-                  borderRadius: "8px",
-                  border: "1px solid #444",
-                  background: "#222",
-                  color: "white",
-                }}
-              />
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                color: "white",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={filterPusac}
-                onChange={(e) => setFilterPusac(e.target.checked)}
-                style={{ width: "18px", height: "18px" }}
-              />
-              <label style={{ fontSize: "14px" }}>Samo pušači</label>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                color: "white",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={filterLjubimci}
-                onChange={(e) => setFilterLjubimci(e.target.checked)}
-                style={{ width: "18px", height: "18px" }}
-              />
-              <label style={{ fontSize: "14px" }}>Samo sa ljubimcima</label>
-            </div>
-          </div>
-        )}
-
-        {!myProfile && userId ? (
-          <div
-            style={{
-              maxWidth: "500px",
-              margin: "0 auto",
+              maxWidth: "540px",
+              margin: "30px auto",
               background: "var(--glass-bg)",
               padding: "30px",
               borderRadius: "20px",
               border: "1px solid var(--glass-border)",
+              textAlign: "center",
+              color: "white",
             }}
           >
-            <h3 style={{ color: "white", marginBottom: "20px" }}>
-              Popuni svoj profil za cimere
+            <i
+              className="fa-solid fa-building"
+              style={{
+                fontSize: "40px",
+                color: "var(--primary-orange)",
+                marginBottom: "15px",
+              }}
+            ></i>
+            <h3 style={{ marginBottom: "10px" }}>
+              Matchmaking cimera nije dostupan za firme
             </h3>
             <p
               style={{
                 color: "var(--text-gray)",
-                marginBottom: "20px",
                 fontSize: "14px",
+                marginBottom: "20px",
               }}
             >
-              Da bi te drugi mogli pronaći, moraš unijeti osnovne podatke.
+              Prijavljeni ste kao nalog tipa Firma. Ova sekcija je namijenjena
+              isključivo studentima koji traže cimere.
             </p>
-
-            {/* UPLOAD PROFILNE SLIKE */}
+            <Link
+              href="/dodaj"
+              style={{
+                display: "inline-block",
+                padding: "10px 20px",
+                background: "var(--primary-orange)",
+                color: "white",
+                borderRadius: "10px",
+                textDecoration: "none",
+                fontWeight: 600,
+              }}
+            >
+              Objavi oglas / posao
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* DUGME ZA PRIKAZ FILTERA */}
             <div
               style={{
                 display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
+                justifyContent: "center",
+                gap: "10px",
                 marginBottom: "20px",
+                flexWrap: "wrap",
               }}
             >
-              <div
+              <button
+                type="button"
+                onClick={() => setShowFilters(!showFilters)}
                 style={{
-                  width: "100px",
-                  height: "100px",
-                  borderRadius: "50%",
-                  position: "relative",
-                  overflow: "hidden",
-                  border: "2px dashed var(--glass-border)",
+                  background: showFilters
+                    ? "rgba(255, 87, 34, 0.18)"
+                    : "var(--glass-bg)",
+                  border: showFilters
+                    ? "1px solid var(--primary-orange)"
+                    : "1px solid var(--glass-border)",
+                  color: "white",
+                  padding: "10px 20px",
+                  borderRadius: "12px",
+                  cursor: "pointer",
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  backgroundColor: mySlikaUrl
-                    ? "transparent"
-                    : "rgba(255,255,255,0.1)",
-                  backgroundImage: mySlikaUrl ? `url(${mySlikaUrl})` : "none",
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
+                  gap: "8px",
+                  fontSize: "14px",
+                  fontWeight: "600",
                 }}
               >
-                {!mySlikaUrl && (
-                  <i
-                    className="fa-solid fa-camera"
-                    style={{ fontSize: "24px", color: "var(--text-gray)" }}
-                  ></i>
-                )}
-                {uploadingSlika && (
+                <i className="fa-solid fa-sliders"></i>
+                {showFilters ? "Sakrij filtere" : "Prikaži filtere"}
+              </button>
+            </div>
+
+            {/* FILTERI */}
+            {showFilters && (
+              <div
+                style={{
+                  maxWidth: "620px",
+                  margin: "0 auto 30px auto",
+                  background: "var(--glass-bg)",
+                  backdropFilter: "var(--glass-blur)",
+                  WebkitBackdropFilter: "var(--glass-blur)",
+                  border: "1px solid var(--glass-border)",
+                  borderRadius: "20px",
+                  padding: "22px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "18px",
+                  boxShadow: "0 16px 40px rgba(0, 0, 0, 0.25)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    borderBottom: "1px solid rgba(255,255,255,0.08)",
+                    paddingBottom: "12px",
+                  }}
+                >
+                  <h4 style={{ color: "white", margin: 0, fontSize: "16px" }}>
+                    Filteri pretrage
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    style={{
+                      background: "rgba(255,255,255,0.06)",
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      color: "var(--text-gray)",
+                      padding: "6px 12px",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontSize: "12px",
+                    }}
+                  >
+                    Resetuj filtere
+                  </button>
+                </div>
+
+                {/* SLAJDER ZA BUDŽET */}
+                <div
+                  style={{
+                    background: "rgba(255,255,255,0.03)",
+                    padding: "14px",
+                    borderRadius: "14px",
+                    border: "1px solid rgba(255,255,255,0.06)",
+                  }}
+                >
                   <div
                     style={{
-                      position: "absolute",
-                      inset: 0,
-                      background: "rgba(0,0,0,0.5)",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <label
+                      htmlFor="filter-budzet-slider"
+                      style={{
+                        color: "var(--text-gray)",
+                        fontSize: "13px",
+                        fontWeight: 500,
+                      }}
+                    >
+                      Maksimalni budžet
+                    </label>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          color: "var(--primary-orange)",
+                          fontWeight: 700,
+                          fontSize: "14px",
+                        }}
+                      >
+                        {filterBudzet ? `${filterBudzet} KM/mj` : "Bez limita"}
+                      </span>
+                      {filterBudzet && (
+                        <button
+                          type="button"
+                          onClick={() => setFilterBudzet("")}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-gray)",
+                            cursor: "pointer",
+                            fontSize: "12px",
+                            padding: "2px 6px",
+                          }}
+                          title="Ukloni limit budžeta"
+                        >
+                          <i className="fa-solid fa-xmark"></i>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    id="filter-budzet-slider"
+                    type="range"
+                    min={100}
+                    max={1000}
+                    step={50}
+                    value={filterBudzet || 500}
+                    onChange={(e) => {
+                      setFilterBudzet(e.target.value);
+                      setCurrentIndex(0);
+                    }}
+                    style={{
+                      width: "100%",
+                      accentColor: "var(--primary-orange)",
+                      cursor: "pointer",
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "11px",
+                      color: "var(--text-gray)",
+                      marginTop: "6px",
+                    }}
+                  >
+                    <span>100 KM</span>
+                    <span>500 KM</span>
+                    <span>1000 KM</span>
+                  </div>
+                </div>
+
+                {/* LOKACIJA */}
+                <div>
+                  <label
+                    htmlFor="filter-lokacija-input"
+                    style={{
+                      color: "var(--text-gray)",
+                      display: "block",
+                      marginBottom: "6px",
+                      fontSize: "13px",
+                      fontWeight: 500,
+                    }}
+                  >
+                    Lokacija / naselje
+                  </label>
+                  <input
+                    id="filter-lokacija-input"
+                    type="text"
+                    value={filterLokacija}
+                    onChange={(e) => {
+                      setFilterLokacija(e.target.value);
+                      setCurrentIndex(0);
+                    }}
+                    placeholder="npr. Grbavica, Dobrinja, Sarajevo"
+                    style={{
+                      width: "100%",
+                      padding: "11px 14px",
+                      borderRadius: "12px",
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      background: "rgba(15, 15, 30, 0.65)",
+                      color: "white",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+
+                {/* ČEKBOKSOVI */}
+                <div>
+                  <span
+                    style={{
+                      color: "var(--text-gray)",
+                      display: "block",
+                      marginBottom: "10px",
+                      fontSize: "13px",
+                      fontWeight: 500,
+                    }}
+                  >
+                    Preferencije i stil života
+                  </span>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(220px, 1fr))",
+                      gap: "10px",
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        color: "white",
+                        fontSize: "13px",
+                        padding: "10px 12px",
+                        borderRadius: "12px",
+                        cursor: "pointer",
+                        background: filterMirITisina
+                          ? "rgba(255, 87, 34, 0.14)"
+                          : "rgba(255,255,255,0.03)",
+                        border: filterMirITisina
+                          ? "1px solid rgba(255, 87, 34, 0.45)"
+                          : "1px solid rgba(255,255,255,0.07)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={filterMirITisina}
+                        onChange={(e) => {
+                          setFilterMirITisina(e.target.checked);
+                          setCurrentIndex(0);
+                        }}
+                        style={{
+                          width: "17px",
+                          height: "17px",
+                          accentColor: "var(--primary-orange)",
+                        }}
+                      />
+                      <span>Mir i tišina</span>
+                    </label>
+
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        color: "white",
+                        fontSize: "13px",
+                        padding: "10px 12px",
+                        borderRadius: "12px",
+                        cursor: "pointer",
+                        background: filterZabave
+                          ? "rgba(255, 87, 34, 0.14)"
+                          : "rgba(255,255,255,0.03)",
+                        border: filterZabave
+                          ? "1px solid rgba(255, 87, 34, 0.45)"
+                          : "1px solid rgba(255,255,255,0.07)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={filterZabave}
+                        onChange={(e) => {
+                          setFilterZabave(e.target.checked);
+                          setCurrentIndex(0);
+                        }}
+                        style={{
+                          width: "17px",
+                          height: "17px",
+                          accentColor: "var(--primary-orange)",
+                        }}
+                      />
+                      <span>Zabave i druženja</span>
+                    </label>
+
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        color: "white",
+                        fontSize: "13px",
+                        padding: "10px 12px",
+                        borderRadius: "12px",
+                        cursor: "pointer",
+                        background: filterLjubimci
+                          ? "rgba(255, 87, 34, 0.14)"
+                          : "rgba(255,255,255,0.03)",
+                        border: filterLjubimci
+                          ? "1px solid rgba(255, 87, 34, 0.45)"
+                          : "1px solid rgba(255,255,255,0.07)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={filterLjubimci}
+                        onChange={(e) => {
+                          setFilterLjubimci(e.target.checked);
+                          setCurrentIndex(0);
+                        }}
+                        style={{
+                          width: "17px",
+                          height: "17px",
+                          accentColor: "var(--primary-orange)",
+                        }}
+                      />
+                      <span>Kućni ljubimci</span>
+                    </label>
+
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        color: "white",
+                        fontSize: "13px",
+                        padding: "10px 12px",
+                        borderRadius: "12px",
+                        cursor: "pointer",
+                        background: filterPusac
+                          ? "rgba(255, 87, 34, 0.14)"
+                          : "rgba(255,255,255,0.03)",
+                        border: filterPusac
+                          ? "1px solid rgba(255, 87, 34, 0.45)"
+                          : "1px solid rgba(255,255,255,0.07)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={filterPusac}
+                        onChange={(e) => {
+                          setFilterPusac(e.target.checked);
+                          setCurrentIndex(0);
+                        }}
+                        style={{
+                          width: "17px",
+                          height: "17px",
+                          accentColor: "var(--primary-orange)",
+                        }}
+                      />
+                      <span>Samo pušači</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!myProfile && userId ? (
+              <div
+                style={{
+                  maxWidth: "500px",
+                  margin: "0 auto",
+                  background: "var(--glass-bg)",
+                  padding: "30px",
+                  borderRadius: "20px",
+                  border: "1px solid var(--glass-border)",
+                }}
+              >
+                <h3 style={{ color: "white", marginBottom: "20px" }}>
+                  Popuni svoj profil za cimere
+                </h3>
+                <p
+                  style={{
+                    color: "var(--text-gray)",
+                    marginBottom: "20px",
+                    fontSize: "14px",
+                  }}
+                >
+                  Da bi te drugi mogli pronaći, moraš unijeti osnovne podatke.
+                </p>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    marginBottom: "20px",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "100px",
+                      height: "100px",
+                      borderRadius: "50%",
+                      position: "relative",
+                      overflow: "hidden",
+                      border: "2px dashed var(--glass-border)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      zIndex: 10,
+                      cursor: "pointer",
+                      backgroundColor: mySlikaUrl
+                        ? "transparent"
+                        : "rgba(255,255,255,0.1)",
+                      backgroundImage: mySlikaUrl ? `url(${mySlikaUrl})` : "none",
+                      backgroundSize: "cover",
+                      backgroundPosition: "center",
                     }}
                   >
-                    <i
-                      className="fa-solid fa-spinner fa-spin"
-                      style={{ color: "white" }}
-                    ></i>
+                    {!mySlikaUrl && (
+                      <i
+                        className="fa-solid fa-camera"
+                        style={{ fontSize: "24px", color: "var(--text-gray)" }}
+                      ></i>
+                    )}
+                    {uploadingSlika && (
+                      <div
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          background: "rgba(0,0,0,0.5)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          zIndex: 10,
+                        }}
+                      >
+                        <i
+                          className="fa-solid fa-spinner fa-spin"
+                          style={{ color: "white" }}
+                        ></i>
+                      </div>
+                    )}
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadSlike}
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        opacity: 0,
+                        cursor: "pointer",
+                        zIndex: 20,
+                      }}
+                    />
                   </div>
-                )}
+                  <p
+                    style={{
+                      color: "var(--text-gray)",
+                      fontSize: "12px",
+                      marginTop: "5px",
+                    }}
+                  >
+                    {slikaFile ? slikaFile.name : "Klikni da promijeniš sliku"}
+                  </p>
+                </div>
 
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleUploadSlike}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    opacity: 0,
-                    cursor: "pointer",
-                    zIndex: 20,
-                  }}
-                />
-              </div>
-              <p
-                style={{
-                  color: "var(--text-gray)",
-                  fontSize: "12px",
-                  marginTop: "5px",
-                }}
-              >
-                Klikni da promijeniš sliku
-              </p>
-            </div>
+                <form
+                  onSubmit={handleSave}
+                  style={{ display: "flex", flexDirection: "column", gap: "15px" }}
+                >
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Budžet (KM/mj)
+                    </label>
+                    <input
+                      type="number"
+                      value={budzet}
+                      onChange={(e) => setBudzet(e.target.value)}
+                      required
+                      placeholder="250"
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      O sebi
+                    </label>
+                    <textarea
+                      value={opis}
+                      onChange={(e) => setOpis(e.target.value)}
+                      required
+                      placeholder="Tražim cimerku..."
+                      rows={3}
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Tagovi (odvoji zarezom)
+                    </label>
+                    <input
+                      type="text"
+                      value={tagovi}
+                      onChange={(e) => setTagovi(e.target.value)}
+                      placeholder="Nepušač, Sport"
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    />
+                  </div>
 
-            <form
-              onSubmit={handleSave}
-              style={{ display: "flex", flexDirection: "column", gap: "15px" }}
-            >
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  Budžet (KM/mj)
-                </label>
-                <input
-                  type="number"
-                  value={budzet}
-                  onChange={(e) => setBudzet(e.target.value)}
-                  required
-                  placeholder="250"
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                />
-              </div>
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  O sebi
-                </label>
-                <textarea
-                  value={opis}
-                  onChange={(e) => setOpis(e.target.value)}
-                  required
-                  placeholder="Tražim cimerku..."
-                  rows={3}
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                />
-              </div>
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  Tagovi (odvoji zarezom)
-                </label>
-                <input
-                  type="text"
-                  value={tagovi}
-                  onChange={(e) => setTagovi(e.target.value)}
-                  placeholder="Nepušač, Sport"
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                />
-              </div>
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Pol
+                    </label>
+                    <select
+                      value={pol}
+                      onChange={(e) => setPol(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    >
+                      <option value="svejedno">Svejedno</option>
+                      <option value="muski">Muški</option>
+                      <option value="zenski">Ženski</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Tražim
+                    </label>
+                    <select
+                      value={traziCimera}
+                      onChange={(e) => setTraziCimera(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    >
+                      <option value="svejedno">Svejedno</option>
+                      <option value="cimera">Cimera</option>
+                      <option value="cimerku">Cimerku</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Datum useljenja
+                    </label>
+                    <input
+                      type="date"
+                      value={datumUseljenja}
+                      onChange={(e) => setDatumUseljenja(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "block",
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Lokacija
+                    </label>
+                    <input
+                      type="text"
+                      value={lokacija}
+                      onChange={(e) => setLokacija(e.target.value)}
+                      placeholder="npr. Sarajevo, Grbavica"
+                      style={{
+                        width: "100%",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        border: "1px solid #444",
+                        background: "#222",
+                        color: "white",
+                      }}
+                    />
+                  </div>
 
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  Pol
-                </label>
-                <select
-                  value={pol}
-                  onChange={(e) => setPol(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                >
-                  <option value="svejedno">Svejedno</option>
-                  <option value="muski">Muški</option>
-                  <option value="zenski">Ženski</option>
-                </select>
-              </div>
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  Tražim
-                </label>
-                <select
-                  value={traziCimera}
-                  onChange={(e) => setTraziCimera(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                >
-                  <option value="svejedno">Svejedno</option>
-                  <option value="cimera">Cimera</option>
-                  <option value="cimerku">Cimerku</option>
-                </select>
-              </div>
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  Datum useljenja
-                </label>
-                <input
-                  type="date"
-                  value={datumUseljenja}
-                  onChange={(e) => setDatumUseljenja(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                />
-              </div>
-              <div>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "block",
-                    marginBottom: "5px",
-                  }}
-                >
-                  Lokacija
-                </label>
-                <input
-                  type="text"
-                  value={lokacija}
-                  onChange={(e) => setLokacija(e.target.value)}
-                  placeholder="npr. Sarajevo, Grbavica"
-                  style={{
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    border: "1px solid #444",
-                    background: "#222",
-                    color: "white",
-                  }}
-                />
-              </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                      marginTop: "10px",
+                    }}
+                  >
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={mirITisina}
+                        onChange={(e) => setMirITisina(e.target.checked)}
+                        style={{ width: "18px", height: "18px" }}
+                      />
+                      Volim mir i tišinu
+                    </label>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={zabave}
+                        onChange={(e) => setZabave(e.target.checked)}
+                        style={{ width: "18px", height: "18px" }}
+                      />
+                      Volim zabave i druženja
+                    </label>
+                    <label
+                      style={{
+                        color: "var(--text-gray)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={ljubimci}
+                        onChange={(e) => setLjubimci(e.target.checked)}
+                        style={{ width: "18px", height: "18px" }}
+                      />
+                      Imam/volim kućne ljubimce
+                    </label>
+                  </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px",
-                  marginTop: "10px",
-                }}
-              >
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={mirITisina}
-                    onChange={(e) => setMirITisina(e.target.checked)}
-                    style={{ width: "18px", height: "18px" }}
-                  />
-                  Volim mir i tišinu
-                </label>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={zabave}
-                    onChange={(e) => setZabave(e.target.checked)}
-                    style={{ width: "18px", height: "18px" }}
-                  />
-                  Volim zabave i druženja
-                </label>
-                <label
-                  style={{
-                    color: "var(--text-gray)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={ljubimci}
-                    onChange={(e) => setLjubimci(e.target.checked)}
-                    style={{ width: "18px", height: "18px" }}
-                  />
-                  Imam/volim kućne ljubimce
-                </label>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      color: "white",
+                      alignItems: "center",
+                      marginTop: "10px",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={pusac}
+                      onChange={(e) => setPusac(e.target.checked)}
+                      style={{ width: "18px", height: "18px" }}
+                    />
+                    <label>Pušač</label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    style={{
+                      padding: "12px",
+                      background: "var(--primary-orange)",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: "bold",
+                      marginTop: "10px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {saving ? "Čuvanje..." : "Sačuvaj profil"}
+                  </button>
+                </form>
               </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  gap: "10px",
-                  color: "white",
-                  alignItems: "center",
-                  marginTop: "10px",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={pusac}
-                  onChange={(e) => setPusac(e.target.checked)}
-                  style={{ width: "18px", height: "18px" }}
-                />
-                <label>Pušač</label>
-              </div>
-
-              <button
-                type="submit"
-                disabled={saving}
-                style={{
-                  padding: "12px",
-                  background: "var(--primary-orange)",
-                  color: "white",
-                  border: "none",
-                  borderRadius: "8px",
-                  fontWeight: "bold",
-                  marginTop: "10px",
-                  cursor: "pointer",
-                }}
-              >
-                {saving ? "Čuvanje..." : "Sačuvaj profil"}
-              </button>
-            </form>
-          </div>
-        ) : (
-          <div className="matchmaking-layout">
-            <p
-              style={{
-                textAlign: "center",
-                color: "var(--text-gray)",
-                marginBottom: "20px",
-              }}
-            >
-              Povuci karticu lijevo/desno ili koristi dugmiće ispod.
-            </p>
-
-            <div className="card-stack-container">
-              {currentIndex >= cards.length ? (
-                <div
+            ) : (
+              <div className="matchmaking-layout">
+                <p
                   style={{
                     textAlign: "center",
-                    padding: "50px 20px",
                     color: "var(--text-gray)",
+                    marginBottom: "20px",
                   }}
                 >
-                  <i
-                    className="fa-solid fa-face-smile-wink"
-                    style={{
-                      fontSize: "50px",
-                      color: "var(--primary-orange)",
-                      marginBottom: "20px",
-                    }}
-                  ></i>
-                  <h3>Nema više profila!</h3>
-                  <p>Trenutno nema studenata koji traže cimera.</p>
-                </div>
-              ) : (
-                cards.map((card, index) => {
-                  const isActive = index === currentIndex;
-                  const isNext = index === currentIndex + 1;
+                  Povuci karticu lijevo/desno ili koristi dugmiće ispod.
+                </p>
 
-                  if (!isActive && !isNext) return null;
-
-                  let swipeClass = "";
-                  if (isActive && swipeDirection === "left")
-                    swipeClass = "swipe-left";
-                  if (isActive && swipeDirection === "right")
-                    swipeClass = "swipe-right";
-                  if (isActive && swipeDirection === "up")
-                    swipeClass = "swipe-up";
-
-                  const dragStyle =
-                    isActive && isDragging
-                      ? {
-                          transform: `translateX(${dragOffsetX}px) rotate(${dragOffsetX * 0.05}deg)`,
-                          transition: "none",
-                        }
-                      : {};
-
-                  return (
+                <div className="card-stack-container">
+                  {currentIndex >= cards.length ? (
                     <div
-                      key={card.id}
-                      ref={isActive ? cardRef : null}
-                      className={`match-card ${isActive ? "active-card" : ""} ${isNext ? "next-card" : ""} ${swipeClass}`}
                       style={{
-                        display: isActive || isNext ? "flex" : "none",
-                        ...dragStyle,
+                        textAlign: "center",
+                        padding: "50px 20px",
+                        color: "var(--text-gray)",
                       }}
-                      onPointerDown={isActive ? handlePointerDown : undefined}
-                      onPointerMove={isActive ? handlePointerMove : undefined}
-                      onPointerUp={isActive ? handlePointerUp : undefined}
                     >
-                      <div className="match-img-container">
-                        <img src={card.slika} alt="Profil" draggable={false} />
-                        <div className="match-gradient"></div>
-                        <div className="match-info">
-                          <h3>{card.ime}</h3>
-                          <p>
-                            <i className="fa-solid fa-location-dot"></i>{" "}
-                            {card.grad}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="match-details">
-                        <div className="tags">
-                          {card.tagovi.map((tag: string, i: number) => (
-                            <span className="tag" key={i}>
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                        <p className="match-bio">"{card.bio}"</p>
-                        <div className="match-budget">
-                          <span>Budžet:</span> <strong>{card.budzet}</strong>
-                        </div>
-                      </div>
+                      <i
+                        className="fa-solid fa-face-smile-wink"
+                        style={{
+                          fontSize: "50px",
+                          color: "var(--primary-orange)",
+                          marginBottom: "20px",
+                        }}
+                      ></i>
+                      <h3>Nema više profila!</h3>
+                      <p>Trenutno nema studenata koji traže cimera.</p>
                     </div>
-                  );
-                })
-              )}
-            </div>
+                  ) : (
+                    cards.map((card, index) => {
+                      const isActive = index === currentIndex;
+                      const isNext = index === currentIndex + 1;
 
-            {currentIndex < cards.length && (
-              <div className="action-buttons">
-                <button
-                  className="btn-action btn-reject"
-                  onClick={() => handleSwipe("left")}
-                  title="Odbij"
-                >
-                  <i className="fa-solid fa-xmark"></i>
-                </button>
-                <button
-                  className="btn-action btn-super"
-                  onClick={() => handleSwipe("up")}
-                  title="Sačuvaj za kasnije"
-                >
-                  <i className="fa-solid fa-star"></i>
-                </button>
-                <button
-                  className="btn-action btn-accept"
-                  onClick={() => handleSwipe("right")}
-                  title="Prihvati"
-                >
-                  <i className="fa-solid fa-heart"></i>
-                </button>
+                      if (!isActive && !isNext) return null;
+
+                      let swipeClass = "";
+                      if (isActive && swipeDirection === "left")
+                        swipeClass = "swipe-left";
+                      if (isActive && swipeDirection === "right")
+                        swipeClass = "swipe-right";
+                      if (isActive && swipeDirection === "up")
+                        swipeClass = "swipe-up";
+
+                      const dragStyle =
+                        isActive && isDragging
+                          ? {
+                              transform: `translateX(${dragOffsetX}px) rotate(${dragOffsetX * 0.05}deg)`,
+                              transition: "none",
+                            }
+                          : {};
+
+                      return (
+                        <div
+                          key={card.id}
+                          ref={isActive ? cardRef : null}
+                          className={`match-card ${isActive ? "active-card" : ""} ${isNext ? "next-card" : ""} ${swipeClass}`}
+                          style={{
+                            display: isActive || isNext ? "flex" : "none",
+                            ...dragStyle,
+                          }}
+                          onPointerDown={isActive ? handlePointerDown : undefined}
+                          onPointerMove={isActive ? handlePointerMove : undefined}
+                          onPointerUp={isActive ? handlePointerUp : undefined}
+                        >
+                          <div className="match-img-container">
+                            <img src={card.slika} alt="Profil" draggable={false} />
+                            <div className="match-gradient"></div>
+                            <div className="match-info">
+                              <h3>{card.ime}</h3>
+                              <p>
+                                <i className="fa-solid fa-location-dot"></i>{" "}
+                                {card.grad}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="match-details">
+                            <div className="tags">
+                              {card.tagovi.map((tag: string, i: number) => (
+                                <span className="tag" key={i}>
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                            <p className="match-bio">"{card.bio}"</p>
+                            <div className="match-budget">
+                              <span>Budžet:</span> <strong>{card.budzet}</strong>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {currentIndex < cards.length && (
+                  <div className="action-buttons">
+                    <button
+                      className="btn-action btn-reject"
+                      onClick={() => handleSwipe("left")}
+                      title="Odbij"
+                    >
+                      <i className="fa-solid fa-xmark"></i>
+                    </button>
+                    <button
+                      className="btn-action btn-super"
+                      onClick={() => handleSwipe("up")}
+                      title="Sačuvaj za kasnije"
+                    >
+                      <i className="fa-solid fa-star"></i>
+                    </button>
+                    <button
+                      className="btn-action btn-accept"
+                      onClick={() => handleSwipe("right")}
+                      title="Prihvati"
+                    >
+                      <i className="fa-solid fa-heart"></i>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
-          </div>
+          </>
         )}
       </main>
     </>

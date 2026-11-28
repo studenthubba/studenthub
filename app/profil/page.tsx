@@ -27,6 +27,8 @@ export default function ProfilPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [sacuvani, setSacuvani] = useState<any[]>([]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [mojiOglasi, setMojiOglasi] = useState<any[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fakulteti, setFakulteti] = useState<any[]>([]);
   
   // Stanja za formu
@@ -87,23 +89,36 @@ export default function ProfilPage() {
         setGrad(data.grad || "");
         setSlikaUrl(data.slika_url || "");
 
-        // Uzimamo sačuvane oglase
-        const { data: sacuvaniData } = await supabase
-          .from("sacuvani_oglasi")
-          .select(`
-            id,
-            oglas:oglas_id (
+        if (data.uloga === "student") {
+          // Uzimamo sačuvane oglase za studente
+          const { data: sacuvaniData } = await supabase
+            .from("sacuvani_oglasi")
+            .select(`
               id,
-              naslov,
-              cijena,
-              tip,
-              lokacija
-            )
-          `)
-          .eq("korisnik_id", data.id);
+              oglas:oglas_id (
+                id,
+                naslov,
+                cijena,
+                tip,
+                lokacija
+              )
+            `)
+            .eq("korisnik_id", data.id);
 
-        if (sacuvaniData) {
-          setSacuvani(sacuvaniData);
+          if (sacuvaniData) {
+            setSacuvani(sacuvaniData);
+          }
+        } else if (data.uloga === "firma") {
+          // Uzimamo oglase koje je firma objavila
+          const { data: oglasiData } = await supabase
+            .from("oglas")
+            .select("*")
+            .eq("korisnik_id", data.id)
+            .order("datum_objave", { ascending: false });
+
+          if (oglasiData) {
+            setMojiOglasi(oglasiData);
+          }
         }
       }
       setLoading(false);
@@ -251,10 +266,6 @@ export default function ProfilPage() {
               <div className="skeleton-input skeleton-pulse"></div>
               <div className="skeleton-input skeleton-pulse"></div>
             </div>
-            <div className="skeleton-card skeleton-pulse">
-              <div className="skeleton-text skeleton-pulse" style={{ width: "30%", height: "16px", marginBottom: "20px" }}></div>
-              <div className="skeleton-button skeleton-pulse"></div>
-            </div>
           </div>
         </main>
       </>
@@ -262,6 +273,12 @@ export default function ProfilPage() {
   }
 
   const meta = STATUS_META[statusVerifikacije];
+  const jeFirma = profil?.uloga === "firma";
+
+  // Statistika za firmu
+  const ukupnoOglasa = mojiOglasi.length;
+  const aktivniOglasi = mojiOglasi.filter(o => o.status_oglasa === "aktivan").length;
+  const ukupnoPregleda = mojiOglasi.reduce((sum, o) => sum + (o.broj_pregleda || 0), 0);
 
   return (
     <>
@@ -290,10 +307,8 @@ export default function ProfilPage() {
             boxShadow: "0 10px 30px rgba(255, 87, 34, 0.3)", 
             position: "relative", marginBottom: "15px" 
           }}>
-            {/* Ako nema slike, prikazuje se inicijal */}
             {!slikaUrl && (profil?.ime ? profil.ime.charAt(0).toUpperCase() : "K")}
             
-            {/* Ikona kamere - otvara input */}
             <div 
               onClick={() => fileInputRef.current?.click()}
               style={{ 
@@ -311,7 +326,6 @@ export default function ProfilPage() {
               )}
             </div>
 
-            {/* Skriveni input za fajl */}
             <input 
               type="file" 
               ref={fileInputRef} 
@@ -325,7 +339,7 @@ export default function ProfilPage() {
             {profil?.ime} {profil?.prezime}
           </div>
           <p style={{ color: "#B0B0C0", fontSize: "14px" }}>
-            {profil?.uloga === "firma" ? "Firma" : "Student"}
+            {jeFirma ? "Firma" : "Student"}
           </p>
         </div>
 
@@ -359,6 +373,84 @@ export default function ProfilPage() {
                 <p style={{ marginTop: 12, fontSize: 13, color: "#B0B0C0" }}>
                   Tvoj zahtjev je poslan. Admin će ga pregledati u najkraćem roku.
                 </p>
+              )}
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* DASHBOARD ZA FIRME */}
+          {/* ========================================== */}
+          {jeFirma && (
+            <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
+              <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
+                <i className="fa-solid fa-chart-line"></i> Dashboard firme
+              </h3>
+
+              {/* Statistika */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "15px", marginBottom: "20px" }}>
+                <div style={{ background: "rgba(255,87,34,0.1)", border: "1px solid rgba(255,87,34,0.2)", borderRadius: "12px", padding: "15px", textAlign: "center" }}>
+                  <h4 style={{ fontSize: "24px", color: "var(--primary-orange)", margin: "0 0 5px 0" }}>{ukupnoOglasa}</h4>
+                  <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>Ukupno oglasa</p>
+                </div>
+                <div style={{ background: "rgba(46,204,113,0.1)", border: "1px solid rgba(46,204,113,0.2)", borderRadius: "12px", padding: "15px", textAlign: "center" }}>
+                  <h4 style={{ fontSize: "24px", color: "#2ECC71", margin: "0 0 5px 0" }}>{aktivniOglasi}</h4>
+                  <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>Aktivni oglasi</p>
+                </div>
+                <div style={{ background: "rgba(37,117,252,0.1)", border: "1px solid rgba(37,117,252,0.2)", borderRadius: "12px", padding: "15px", textAlign: "center" }}>
+                  <h4 style={{ fontSize: "24px", color: "#2575fc", margin: "0 0 5px 0" }}>{ukupnoPregleda}</h4>
+                  <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>Ukupno pregleda</p>
+                </div>
+              </div>
+
+              {/* Lista oglasa firme */}
+              <h4 style={{ fontSize: "14px", color: "white", marginBottom: "10px" }}>Vaši oglasi</h4>
+              
+              {mojiOglasi.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "30px", background: "rgba(255,255,255,0.02)", borderRadius: "12px" }}>
+                  <i className="fa-solid fa-folder-open" style={{ fontSize: "30px", color: "var(--text-gray)", marginBottom: "10px" }}></i>
+                  <p style={{ color: "var(--text-gray)", fontSize: "14px", margin: 0 }}>Još uvijek nemate objavljenih oglasa.</p>
+                  <Link href="/dodaj" style={{ display: "inline-block", marginTop: "15px", background: "var(--primary-orange)", color: "white", padding: "10px 20px", borderRadius: "10px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}>
+                    <i className="fa-solid fa-plus"></i> Objavi prvi oglas
+                  </Link>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {mojiOglasi.map((oglas) => (
+                    <div key={oglas.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.05)", flexWrap: "wrap", gap: "10px" }}>
+                      <div style={{ flex: 1, minWidth: "200px" }}>
+                        <h4 style={{ fontSize: "15px", marginBottom: "4px", color: "white" }}>{oglas.naslov}</h4>
+                        <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
+                          <i className="fa-solid fa-location-dot" style={{ marginRight: 4 }}></i> 
+                          {oglas.grad || oglas.lokacija || "Nepoznato"} • 
+                          <span style={{ marginLeft: 5 }}>{oglas.broj_pregleda || 0} pregleda</span> • 
+                          <span style={{ marginLeft: 5, color: oglas.status_oglasa === "aktivan" ? "#2ECC71" : "#FF3B30" }}>
+                            {oglas.status_oglasa === "aktivan" ? "Aktivan" : "Neaktivan"}
+                          </span>
+                        </p>
+                      </div>
+                      <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                        <span style={{ background: "rgba(255,255,255,0.05)", padding: "6px 12px", borderRadius: "8px", fontSize: "13px", fontWeight: "600", color: "var(--primary-orange)" }}>
+                          {oglas.cijena ? `${oglas.cijena} KM` : "Dogovor"}
+                        </span>
+                        <Link href={`/oglas/${oglas.id}`} style={{ background: "rgba(255,255,255,0.1)", color: "white", border: "none", padding: "8px 12px", borderRadius: "8px", cursor: "pointer", textDecoration: "none", fontSize: "12px", display: "flex", alignItems: "center" }} title="Pogledaj oglas">
+                          <i className="fa-solid fa-eye"></i>
+                        </Link>
+                        <button 
+                          onClick={async () => {
+                            if (confirm("Da li ste sigurni da želite obrisati ovaj oglas?")) {
+                              await supabase.from("oglas").delete().eq("id", oglas.id);
+                              setMojiOglasi(mojiOglasi.filter(o => o.id !== oglas.id));
+                            }
+                          }}
+                          style={{ background: "rgba(255,59,48,0.15)", color: "#FF3B30", border: "none", padding: "8px 12px", borderRadius: "8px", cursor: "pointer", fontSize: "12px", display: "flex", alignItems: "center" }} 
+                          title="Obriši oglas"
+                        >
+                          <i className="fa-solid fa-trash"></i>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           )}
@@ -398,7 +490,7 @@ export default function ProfilPage() {
               </div>
             )}
 
-            {profil?.uloga === "firma" && (
+            {jeFirma && (
               <>
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "15px" }}>
                   <label style={{ fontSize: "13px", color: "#B0B0C0" }}>PIB</label>
@@ -421,30 +513,32 @@ export default function ProfilPage() {
             </button>
           </form>
 
-          {/* SAČUVANI OGLASI */}
-          <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
-            <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
-              <i className="fa-regular fa-heart"></i> Sačuvani oglasi
-            </h3>
-            
-            {sacuvani.length === 0 ? (
-              <p style={{ color: "#B0B0C0", fontSize: "14px" }}>Još uvijek nemate sačuvanih oglasa. Kliknite na srce na nekom oglasu da ga sačuvate ovdje.</p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {sacuvani.map((item) => (
-                  <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.05)" }}>
-                    <Link href={`/oglas/${item.oglas?.id}`} style={{ textDecoration: "none", color: "white", flex: 1 }}>
-                      <h4 style={{ fontSize: "16px", marginBottom: "5px" }}>{item.oglas?.naslov}</h4>
-                      <p style={{ fontSize: "12px", color: "#B0B0C0" }}>{item.oglas?.lokacija} • {item.oglas?.cijena} KM</p>
-                    </Link>
-                    <button onClick={() => handleUkloniSacuvani(item.id)} style={{ background: "transparent", border: "none", color: "#FF3B30", cursor: "pointer", fontSize: "18px", padding: "5px" }}>
-                      <i className="fa-solid fa-trash"></i>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* SAČUVANI OGLASI (Samo za studente) */}
+          {profil?.uloga === "student" && (
+            <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
+              <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
+                <i className="fa-regular fa-heart"></i> Sačuvani oglasi
+              </h3>
+              
+              {sacuvani.length === 0 ? (
+                <p style={{ color: "#B0B0C0", fontSize: "14px" }}>Još uvijek nemate sačuvanih oglasa. Kliknite na srce na nekom oglasu da ga sačuvate ovdje.</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {sacuvani.map((item) => (
+                    <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.05)" }}>
+                      <Link href={`/oglas/${item.oglas?.id}`} style={{ textDecoration: "none", color: "white", flex: 1 }}>
+                        <h4 style={{ fontSize: "16px", marginBottom: "5px" }}>{item.oglas?.naslov}</h4>
+                        <p style={{ fontSize: "12px", color: "#B0B0C0" }}>{item.oglas?.lokacija} • {item.oglas?.cijena} KM</p>
+                      </Link>
+                      <button onClick={() => handleUkloniSacuvani(item.id)} style={{ background: "transparent", border: "none", color: "#FF3B30", cursor: "pointer", fontSize: "18px", padding: "5px" }}>
+                        <i className="fa-solid fa-trash"></i>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <button onClick={handleLogout} style={{ width: "100%", marginTop: "10px", background: "transparent", color: "#FF3B30", border: "1px solid rgba(255, 59, 48, 0.3)", padding: "12px", borderRadius: "10px", fontWeight: "600", cursor: "pointer" }}>
             <i className="fa-solid fa-right-from-bracket"></i> Odjavi se
