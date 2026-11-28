@@ -33,6 +33,13 @@ export default function CimeriPage() {
   const [uploadingSlika, setUploadingSlika] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // NOVO: Stanja za filtere
+  const [filterBudzet, setFilterBudzet] = useState("");
+  const [filterLokacija, setFilterLokacija] = useState("");
+  const [filterPusac, setFilterPusac] = useState(false);
+  const [filterLjubimci, setFilterLjubimci] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+
   // Stanja za swipe
   const [currentIndex, setCurrentIndex] = useState(0);
   const [swipeDirection, setSwipeDirection] = useState<
@@ -116,6 +123,20 @@ export default function CimeriPage() {
             .neq("korisnik_id", korisnik.id)
             .limit(20);
 
+          // PRIMJENA FILTERA
+          if (filterBudzet) {
+            query = query.lte("budzet_max", parseFloat(filterBudzet));
+          }
+          if (filterPusac) {
+            query = query.eq("pusac", true);
+          }
+          if (filterLjubimci) {
+            query = query.eq("ljubimci", true);
+          }
+          if (filterLokacija) {
+            query = query.ilike("lokacija", `%${filterLokacija}%`);
+          }
+
           if (vecSwipovaniIds.length > 0) {
             query = query.not(
               "korisnik_id",
@@ -130,7 +151,7 @@ export default function CimeriPage() {
             setCards(
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               sviProfili.map((item: any) => {
-                // NOVO: Generisanje tagova na osnovu novih polja
+                // Generisanje tagova na osnovu novih polja
                 const generisaniTagovi = [];
                 if (item.mir_i_tisina) generisaniTagovi.push("Mir i tišina");
                 if (item.zabave) generisaniTagovi.push("Zabave");
@@ -143,7 +164,6 @@ export default function CimeriPage() {
                 if (item.trazi_cimera === "cimerku")
                   generisaniTagovi.push("Traži cimerku");
 
-                // Spajamo sa ručno unesenim tagovima (ako postoje)
                 const sviTagovi = item.lifestyle_tagovi
                   ? [
                       ...generisaniTagovi,
@@ -173,7 +193,7 @@ export default function CimeriPage() {
       setLoading(false);
     };
     init();
-  }, [supabase]);
+  }, [supabase, filterBudzet, filterLokacija, filterPusac, filterLjubimci]);
 
   // NOVA FUNKCIJA: Upload profilne slike
   const handleUploadSlike = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -231,7 +251,6 @@ export default function CimeriPage() {
         opis: opis,
         lifestyle_tagovi: tagovi,
         pusac: pusac,
-        // NOVA POLJA
         pol: pol,
         trazi_cimera: traziCimera,
         datum_useljenja: datumUseljenja,
@@ -329,10 +348,149 @@ export default function CimeriPage() {
       <main className="main-content">
         <div
           className="matchmaking-header"
-          style={{ textAlign: "center", marginBottom: "30px" }}
+          style={{ textAlign: "center", marginBottom: "20px" }}
         >
           <h2>Nađi cimera</h2>
         </div>
+
+        {/* DUGME ZA PRIKAZ FILTERA */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            marginBottom: "20px",
+          }}
+        >
+          <button
+            onClick={() => setShowFilters(!showFilters)}
+            style={{
+              background: "var(--glass-bg)",
+              border: "1px solid var(--glass-border)",
+              color: "white",
+              padding: "10px 20px",
+              borderRadius: "12px",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              fontSize: "14px",
+              fontWeight: "500",
+            }}
+          >
+            <i className="fa-solid fa-filter"></i>
+            {showFilters ? "Sakrij filtere" : "Prikaži filtere"}
+          </button>
+        </div>
+
+        {/* FILTERI */}
+        {showFilters && (
+          <div
+            style={{
+              maxWidth: "600px",
+              margin: "0 auto 30px auto",
+              background: "var(--glass-bg)",
+              backdropFilter: "var(--glass-blur)",
+              border: "1px solid var(--glass-border)",
+              borderRadius: "20px",
+              padding: "20px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "15px",
+            }}
+          >
+            <h4 style={{ color: "white", marginBottom: "5px" }}>
+              Filteri pretrage
+            </h4>
+
+            <div>
+              <label
+                style={{
+                  color: "var(--text-gray)",
+                  display: "block",
+                  marginBottom: "5px",
+                  fontSize: "13px",
+                }}
+              >
+                Maksimalni budžet (KM/mj)
+              </label>
+              <input
+                type="number"
+                value={filterBudzet}
+                onChange={(e) => setFilterBudzet(e.target.value)}
+                placeholder="npr. 300"
+                style={{
+                  width: "100%",
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #444",
+                  background: "#222",
+                  color: "white",
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  color: "var(--text-gray)",
+                  display: "block",
+                  marginBottom: "5px",
+                  fontSize: "13px",
+                }}
+              >
+                Lokacija
+              </label>
+              <input
+                type="text"
+                value={filterLokacija}
+                onChange={(e) => setFilterLokacija(e.target.value)}
+                placeholder="npr. Sarajevo"
+                style={{
+                  width: "100%",
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #444",
+                  background: "#222",
+                  color: "white",
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                color: "white",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={filterPusac}
+                onChange={(e) => setFilterPusac(e.target.checked)}
+                style={{ width: "18px", height: "18px" }}
+              />
+              <label style={{ fontSize: "14px" }}>Samo pušači</label>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                color: "white",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={filterLjubimci}
+                onChange={(e) => setFilterLjubimci(e.target.checked)}
+                style={{ width: "18px", height: "18px" }}
+              />
+              <label style={{ fontSize: "14px" }}>Samo sa ljubimcima</label>
+            </div>
+          </div>
+        )}
 
         {!myProfile && userId ? (
           <div
@@ -358,7 +516,7 @@ export default function CimeriPage() {
               Da bi te drugi mogli pronaći, moraš unijeti osnovne podatke.
             </p>
 
-            {/* UPLOAD PROFILNE SLIKE - TRANSPARENT INPUT OVERLAY */}
+            {/* UPLOAD PROFILNE SLIKE */}
             <div
               style={{
                 display: "flex",
@@ -412,7 +570,6 @@ export default function CimeriPage() {
                   </div>
                 )}
 
-                {/* PROVIDNI INPUT PREKO CIJELOG KRUGA */}
                 <input
                   type="file"
                   accept="image/*"
@@ -521,7 +678,6 @@ export default function CimeriPage() {
                 />
               </div>
 
-              {/* NOVA POLJA */}
               <div>
                 <label
                   style={{
