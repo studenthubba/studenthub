@@ -28,6 +28,10 @@ export default function PorukePage() {
   // 1. Inicijalizacija: Uzimamo ID korisnika i učitavamo sobe
   useEffect(() => {
     const init = async () => {
+      // Deklarišemo mojeSobe ovdje, na nivou init funkcije
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let mojeSobe: any[] | null = null;
+
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -46,7 +50,7 @@ export default function PorukePage() {
         setUserId(korisnik.id);
 
         // Učitavamo sve sobe u kojima je korisnik učesnik
-        const { data: mojeSobe } = await supabase
+        const { data } = await supabase
           .from("chat_ucesnici")
           .select(
             `
@@ -60,26 +64,36 @@ export default function PorukePage() {
           )
           .eq("korisnik_id", korisnik.id);
 
+        mojeSobe = data; // Dodjeljujemo vrijednost vanjskoj varijabli
+
         if (mojeSobe) {
           // Za svaku sobu, trebamo uzeti ime drugog učesnika (sagovornika)
           const sobeSaDetaljima = await Promise.all(
             mojeSobe.map(async (item) => {
               const soba = item.chat_sobe;
 
+              // POPRAVLJENO: TypeScript cast za niz
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const sobaObj = soba as any;
+
               const { data: ostaliUcesnici } = await supabase
                 .from("chat_ucesnici")
                 .select("korisnik_id, korisnici(ime, prezime, slika_url)")
-                .eq("chat_soba_id", soba.id)
+                .eq("chat_soba_id", sobaObj.id)
                 .neq("korisnik_id", korisnik.id)
                 .maybeSingle();
 
+              // POPRAVLJENO: TypeScript cast za niz
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const sagovornik = ostaliUcesnici?.korisnici as any;
+
               return {
-                id: soba.id,
-                oglasNaslov: soba.oglas?.naslov || "Nepoznat oglas",
-                sagovornikIme: ostaliUcesnici?.korisnici
-                  ? `${ostaliUcesnici.korisnici.ime} ${ostaliUcesnici.korisnici.prezime}`
+                id: sobaObj.id,
+                oglasNaslov: sobaObj.oglas?.naslov || "Nepoznat oglas",
+                sagovornikIme: sagovornik
+                  ? `${sagovornik.ime} ${sagovornik.prezime}`
                   : "Nepoznat korisnik",
-                sagovornikSlika: ostaliUcesnici?.korisnici?.slika_url || null,
+                sagovornikSlika: sagovornik?.slika_url || null,
               };
             }),
           );
@@ -91,6 +105,7 @@ export default function PorukePage() {
       if (sobaIdIzUrl) {
         setAktivnaSoba(Number(sobaIdIzUrl));
       } else if (mojeSobe && mojeSobe.length > 0) {
+        // Sada mojeSobe postoji u ovom kontekstu
         setAktivnaSoba(mojeSobe[0].chat_soba_id);
       }
 
