@@ -287,7 +287,9 @@ export default function CimeriPage() {
     e.preventDefault();
     if (!userId) return alert("Morate biti prijavljeni!");
     if (isFirma) {
-      return alert("Nalozi tipa Firma ne mogu koristiti matchmaking za cimere.");
+      return alert(
+        "Nalozi tipa Firma ne mogu koristiti matchmaking za cimere.",
+      );
     }
     setSaving(true);
 
@@ -333,7 +335,7 @@ export default function CimeriPage() {
       await supabase.from("swipe_odluke").upsert(
         {
           korisnik_id: userId,
-          oglas_id: trenutnaKartica.korisnikId,
+          oglas_id: trenutnaKartica.korisnikId, // NAPOMENA: Ovdje se čuva ID KORISNIKA, ne oglasa!
           odluka: odluka,
         },
         { onConflict: "korisnik_id,oglas_id" },
@@ -872,7 +874,9 @@ export default function CimeriPage() {
                       backgroundColor: mySlikaUrl
                         ? "transparent"
                         : "rgba(255,255,255,0.1)",
-                      backgroundImage: mySlikaUrl ? `url(${mySlikaUrl})` : "none",
+                      backgroundImage: mySlikaUrl
+                        ? `url(${mySlikaUrl})`
+                        : "none",
                       backgroundSize: "cover",
                       backgroundPosition: "center",
                     }}
@@ -931,7 +935,11 @@ export default function CimeriPage() {
 
                 <form
                   onSubmit={handleSave}
-                  style={{ display: "flex", flexDirection: "column", gap: "15px" }}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "15px",
+                  }}
                 >
                   <div>
                     <label
@@ -1273,12 +1281,20 @@ export default function CimeriPage() {
                             display: isActive || isNext ? "flex" : "none",
                             ...dragStyle,
                           }}
-                          onPointerDown={isActive ? handlePointerDown : undefined}
-                          onPointerMove={isActive ? handlePointerMove : undefined}
+                          onPointerDown={
+                            isActive ? handlePointerDown : undefined
+                          }
+                          onPointerMove={
+                            isActive ? handlePointerMove : undefined
+                          }
                           onPointerUp={isActive ? handlePointerUp : undefined}
                         >
                           <div className="match-img-container">
-                            <img src={card.slika} alt="Profil" draggable={false} />
+                            <img
+                              src={card.slika}
+                              alt="Profil"
+                              draggable={false}
+                            />
                             <div className="match-gradient"></div>
                             <div className="match-info">
                               <h3>{card.ime}</h3>
@@ -1298,7 +1314,8 @@ export default function CimeriPage() {
                             </div>
                             <p className="match-bio">"{card.bio}"</p>
                             <div className="match-budget">
-                              <span>Budžet:</span> <strong>{card.budzet}</strong>
+                              <span>Budžet:</span>{" "}
+                              <strong>{card.budzet}</strong>
                             </div>
                           </div>
                         </div>

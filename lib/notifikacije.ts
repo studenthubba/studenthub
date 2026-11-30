@@ -43,6 +43,18 @@ export async function oznaciNotifikacijuProcitanom(
     .eq("id", notifikacijaId);
 }
 
+export async function oznaciSveNotifikacijeProcitanim(
+  korisnikId: number,
+): Promise<void> {
+  const supabase = createClient();
+
+  await supabase
+    .from("notifikacije")
+    .update({ procitano: true })
+    .eq("korisnik_id", korisnikId)
+    .eq("procitano", false);
+}
+
 /**
  * Realtime pretplata na nove notifikacije za korisnika.
  */
