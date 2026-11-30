@@ -81,7 +81,6 @@ export default function ProfilPage() {
         setProfil(data);
         setUser(session.user);
 
-        // Popunjavamo formu postojećim podacima
         setIme(data.ime || "");
         setPrezime(data.prezime || "");
         setEmail(data.email || "");
@@ -90,35 +89,18 @@ export default function ProfilPage() {
         setSlikaUrl(data.slika_url || "");
 
         if (data.uloga === "student") {
-          // Uzimamo sačuvane oglase za studente
           const { data: sacuvaniData } = await supabase
             .from("sacuvani_oglasi")
-            .select(`
-              id,
-              oglas:oglas_id (
-                id,
-                naslov,
-                cijena,
-                tip,
-                lokacija
-              )
-            `)
+            .select(`id, oglas:oglas_id (id, naslov, cijena, tip, lokacija)`)
             .eq("korisnik_id", data.id);
-
-          if (sacuvaniData) {
-            setSacuvani(sacuvaniData);
-          }
+          if (sacuvaniData) setSacuvani(sacuvaniData);
         } else if (data.uloga === "firma") {
-          // Uzimamo oglase koje je firma objavila
           const { data: oglasiData } = await supabase
             .from("oglas")
             .select("*")
             .eq("korisnik_id", data.id)
             .order("datum_objave", { ascending: false });
-
-          if (oglasiData) {
-            setMojiOglasi(oglasiData);
-          }
+          if (oglasiData) setMojiOglasi(oglasiData);
         }
       }
       setLoading(false);
@@ -127,45 +109,18 @@ export default function ProfilPage() {
     fetchProfil();
   }, [supabase, router]);
 
-  // Funkcija za upload slike
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profil) return;
-
     setUploading(true);
-
     const fileExt = file.name.split(".").pop();
     const fileName = `${profil.id}-${Date.now()}.${fileExt}`;
-    const filePath = `${fileName}`;
-
-    // 1. Upload u Supabase Storage
-    const { error: uploadError } = await supabase.storage
-      .from("avatari")
-      .upload(filePath, file);
-
-    if (uploadError) {
-      alert("Greška pri uploadu slike: " + uploadError.message);
-      setUploading(false);
-      return;
-    }
-
-    // 2. Uzimamo javni URL
-    const { data: { publicUrl } } = supabase.storage
-      .from("avatari")
-      .getPublicUrl(filePath);
-
-    // 3. Ažuriramo tabelu korisnici
-    const { error: updateError } = await supabase
-      .from("korisnici")
-      .update({ slika_url: publicUrl })
-      .eq("id", profil.id);
-
-    if (updateError) {
-      alert("Greška pri čuvanju slike u bazi: " + updateError.message);
-    } else {
-      setSlikaUrl(publicUrl);
-      alert("Profilna slika uspješno promijenjena!");
-    }
+    const { error: uploadError } = await supabase.storage.from("avatari").upload(fileName, file);
+    if (uploadError) { alert("Greška pri uploadu slike: " + uploadError.message); setUploading(false); return; }
+    const { data: { publicUrl } } = supabase.storage.from("avatari").getPublicUrl(fileName);
+    const { error: updateError } = await supabase.from("korisnici").update({ slika_url: publicUrl }).eq("id", profil.id);
+    if (updateError) alert("Greška pri čuvanju slike: " + updateError.message);
+    else { setSlikaUrl(publicUrl); alert("Profilna slika uspješno promijenjena!"); }
     setUploading(false);
   };
 
@@ -173,99 +128,62 @@ export default function ProfilPage() {
     e.preventDefault();
     if (!profil) return;
     setSaving(true);
-
-    const { error } = await supabase
-      .from("korisnici")
-      .update({
-        ime: ime,
-        prezime: prezime,
-        email: email,
-        fakultet_id: fakultetId ? parseInt(fakultetId) : null,
-        grad: grad,
-      })
-      .eq("id", profil.id);
-
-    if (error) {
-      alert("Greška pri čuvanju: " + error.message);
-    } else {
-      alert("Podaci su uspješno sačuvani!");
-      window.location.reload();
-    }
+    const { error } = await supabase.from("korisnici").update({
+      ime, prezime, email,
+      fakultet_id: fakultetId ? parseInt(fakultetId) : null,
+      grad,
+    }).eq("id", profil.id);
+    if (error) alert("Greška pri čuvanju: " + error.message);
+    else { alert("Podaci su uspješno sačuvani!"); window.location.reload(); }
     setSaving(false);
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-  };
+  const handleLogout = async () => { await supabase.auth.signOut(); router.push("/"); };
 
   const handleUkloniSacuvani = async (id: number) => {
     const { error } = await supabase.from("sacuvani_oglasi").delete().eq("id", id);
-    if (!error) {
-      setSacuvani(sacuvani.filter(item => item.id !== id));
-    }
+    if (!error) setSacuvani(sacuvani.filter(item => item.id !== id));
   };
 
-  // --- VERIFIKACIJA: SUBMIT FUNKCIJA (SIMULACIJA) ---
   const handlePosaljiVerifikaciju = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerifikacijaGreska(null);
-
     if (!verifikacijaIndeks || !verifikacijaPotvrda) {
-      setVerifikacijaGreska("Molimo priložite oba dokumenta (indeks i potvrdu o upisu).");
+      setVerifikacijaGreska("Molimo priložite oba dokumenta.");
       return;
     }
-
     const validirajFajl = (f: File) => {
       if (f.size > 5 * 1024 * 1024) return "Fajl je prevelik (max 5MB).";
       const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
       if (!ok.includes(f.type)) return "Dozvoljeni formati: JPG, PNG, WEBP, PDF.";
       return null;
     };
-
     const err1 = validirajFajl(verifikacijaIndeks);
     const err2 = validirajFajl(verifikacijaPotvrda);
-    if (err1 || err2) {
-      setVerifikacijaGreska(err1 || err2!);
-      return;
-    }
+    if (err1 || err2) { setVerifikacijaGreska(err1 || err2!); return; }
 
     setVerifikacijaSubmitting(true);
-
-    // === SIMULACIJA (Zamijeniti kad backend bude gotov) ===
     await new Promise((r) => setTimeout(r, 1200));
-
     setVerifikacijaSubmitting(false);
     setStatusVerifikacije("na_cekanju");
     setModalVerifikacijaOpen(false);
-    // Reset forme
     setVerifikacijaIndeks(null);
     setVerifikacijaPotvrda(null);
     setVerifikacijaNapomena("");
     alert("Zahtjev za verifikaciju je uspješno poslan!");
   };
 
-  // --- SKELETON LOADER ---
   if (loading) {
     return (
       <>
-        <div className="background-shapes">
-          <div className="shape shape-1"></div>
-          <div className="shape shape-2"></div>
-          <div className="shape shape-3"></div>
-        </div>
+        <div className="background-shapes"><div className="shape shape-1"></div><div className="shape shape-2"></div><div className="shape shape-3"></div></div>
         <Header />
         <main className="main-content">
           <div className="skeleton-container">
             <div className="skeleton-avatar skeleton-pulse"></div>
             <div className="skeleton-text skeleton-pulse" style={{ width: "200px", height: "24px", marginBottom: "10px" }}></div>
             <div className="skeleton-text skeleton-pulse" style={{ width: "150px", height: "16px" }}></div>
-            <div className="skeleton-card skeleton-pulse" style={{ marginTop: "40px" }}>
-              <div className="skeleton-text skeleton-pulse" style={{ width: "30%", height: "16px", marginBottom: "20px" }}></div>
-              <div className="skeleton-input skeleton-pulse"></div>
-              <div className="skeleton-input skeleton-pulse"></div>
-              <div className="skeleton-input skeleton-pulse"></div>
-            </div>
+            <div className="skeleton-card skeleton-pulse" style={{ marginTop: "40px" }}><div className="skeleton-text skeleton-pulse" style={{ width: "30%", height: "16px" }}></div></div>
           </div>
         </main>
       </>
@@ -275,118 +193,62 @@ export default function ProfilPage() {
   const meta = STATUS_META[statusVerifikacije];
   const jeFirma = profil?.uloga === "firma";
 
-  // Statistika za firmu
+  // ISPRAVLJENO: Koristi se 'status' umjesto 'status_oglasa'
   const ukupnoOglasa = mojiOglasi.length;
-  const aktivniOglasi = mojiOglasi.filter(o => o.status_oglasa === "aktivan").length;
+  const aktivniOglasi = mojiOglasi.filter(o => o.status === "aktivan").length;
   const ukupnoPregleda = mojiOglasi.reduce((sum, o) => sum + (o.broj_pregleda || 0), 0);
 
   return (
     <>
-      <div className="background-shapes">
-        <div className="shape shape-1"></div>
-        <div className="shape shape-2"></div>
-        <div className="shape shape-3"></div>
-      </div>
-
+      <div className="background-shapes"><div className="shape shape-1"></div><div className="shape shape-2"></div><div className="shape shape-3"></div></div>
       <Header />
-
       <main className="main-content">
-        
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: "40px", marginTop: "20px" }}>
-          
-          {/* PROFILNA SLIKA */}
           <div style={{ 
-            width: "120px", height: "120px", borderRadius: "50%", 
-            backgroundColor: "#1E1E32", 
-            backgroundImage: slikaUrl ? `url(${slikaUrl})` : "none",
-            backgroundSize: "cover", 
-            backgroundPosition: "center",
-            display: "flex", alignItems: "center", justifyContent: "center", 
-            fontSize: "50px", color: "white", fontWeight: "bold", 
-            border: "4px solid rgba(255,255,255,0.1)", 
-            boxShadow: "0 10px 30px rgba(255, 87, 34, 0.3)", 
-            position: "relative", marginBottom: "15px" 
+            width: "120px", height: "120px", borderRadius: "50%", backgroundColor: "#1E1E32", 
+            backgroundImage: slikaUrl ? `url(${slikaUrl})` : "none", backgroundSize: "cover", backgroundPosition: "center",
+            display: "flex", alignItems: "center", justifyContent: "center", fontSize: "50px", color: "white", fontWeight: "bold", 
+            border: "4px solid rgba(255,255,255,0.1)", boxShadow: "0 10px 30px rgba(255, 87, 34, 0.3)", position: "relative", marginBottom: "15px" 
           }}>
             {!slikaUrl && (profil?.ime ? profil.ime.charAt(0).toUpperCase() : "K")}
-            
-            <div 
-              onClick={() => fileInputRef.current?.click()}
-              style={{ 
-                position: "absolute", bottom: "-5px", right: "-5px", 
-                background: "#FF5722", border: "3px solid #0a0a16", 
-                width: "38px", height: "38px", borderRadius: "50%", 
-                display: "flex", alignItems: "center", justifyContent: "center", 
-                color: "white", fontSize: "16px", cursor: "pointer", zIndex: 10 
-              }}
-            >
-              {uploading ? (
-                <i className="fa-solid fa-spinner fa-spin"></i>
-              ) : (
-                <i className="fa-solid fa-camera"></i>
-              )}
+            <div onClick={() => fileInputRef.current?.click()} style={{ position: "absolute", bottom: "-5px", right: "-5px", background: "#FF5722", border: "3px solid #0a0a16", width: "38px", height: "38px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: "16px", cursor: "pointer", zIndex: 10 }}>
+              {uploading ? <i className="fa-solid fa-spinner fa-spin"></i> : <i className="fa-solid fa-camera"></i>}
             </div>
-
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleImageUpload} 
-              accept="image/*" 
-              style={{ display: "none" }} 
-            />
+            <input type="file" ref={fileInputRef} onChange={handleImageUpload} accept="image/*" style={{ display: "none" }} />
           </div>
-          
-          <div style={{ fontSize: "24px", fontWeight: "700", marginBottom: "5px", display: "flex", alignItems: "center", gap: "8px", color: "white" }}>
-            {profil?.ime} {profil?.prezime}
-          </div>
-          <p style={{ color: "#B0B0C0", fontSize: "14px" }}>
-            {jeFirma ? "Firma" : "Student"}
-          </p>
+          <div style={{ fontSize: "24px", fontWeight: "700", marginBottom: "5px", display: "flex", alignItems: "center", gap: "8px", color: "white" }}>{profil?.ime} {profil?.prezime}</div>
+          <p style={{ color: "#B0B0C0", fontSize: "14px" }}>{jeFirma ? "Firma" : "Student"}</p>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "800px", margin: "0 auto" }}>
           
-          {/* --- VERIFIKACIJA (Prikaz statusa) --- */}
+          {/* VERIFIKACIJA */}
           {profil?.uloga === "student" && (
             <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
               <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
                 <i className="fa-solid fa-shield-halved"></i> Verifikacija studenta
               </h3>
-              
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "8px 14px", borderRadius: "999px", background: meta.bg, color: meta.boja, fontSize: "13px", fontWeight: 600 }}>
-                  <i className={`fa-solid ${meta.ikona}`}></i>
-                  {meta.label}
+                  <i className={`fa-solid ${meta.ikona}`}></i> {meta.label}
                 </div>
-
                 {(statusVerifikacije === "nije_verificiran" || statusVerifikacije === "odbijeno") && (
-                  <button 
-                    onClick={() => setModalVerifikacijaOpen(true)}
-                    style={{ background: "var(--primary-orange)", color: "white", border: "none", padding: "10px 18px", borderRadius: "10px", fontWeight: 600, cursor: "pointer", boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)" }}
-                  >
-                    <i className="fa-solid fa-paper-plane" style={{ marginRight: 8 }}></i>
-                    Verifikuj se
+                  <button onClick={() => setModalVerifikacijaOpen(true)} style={{ background: "var(--primary-orange)", color: "white", border: "none", padding: "10px 18px", borderRadius: "10px", fontWeight: 600, cursor: "pointer", boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)" }}>
+                    <i className="fa-solid fa-paper-plane" style={{ marginRight: 8 }}></i> Verifikuj se
                   </button>
                 )}
               </div>
-
-              {statusVerifikacije === "na_cekanju" && (
-                <p style={{ marginTop: 12, fontSize: 13, color: "#B0B0C0" }}>
-                  Tvoj zahtjev je poslan. Admin će ga pregledati u najkraćem roku.
-                </p>
-              )}
+              {statusVerifikacije === "na_cekanju" && <p style={{ marginTop: 12, fontSize: 13, color: "#B0B0C0" }}>Tvoj zahtjev je poslan. Admin će ga pregledati u najkraćem roku.</p>}
             </div>
           )}
 
-          {/* ========================================== */}
           {/* DASHBOARD ZA FIRME */}
-          {/* ========================================== */}
           {jeFirma && (
             <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
               <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
                 <i className="fa-solid fa-chart-line"></i> Dashboard firme
               </h3>
 
-              {/* Statistika */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "15px", marginBottom: "20px" }}>
                 <div style={{ background: "rgba(255,87,34,0.1)", border: "1px solid rgba(255,87,34,0.2)", borderRadius: "12px", padding: "15px", textAlign: "center" }}>
                   <h4 style={{ fontSize: "24px", color: "var(--primary-orange)", margin: "0 0 5px 0" }}>{ukupnoOglasa}</h4>
@@ -402,7 +264,6 @@ export default function ProfilPage() {
                 </div>
               </div>
 
-              {/* Lista oglasa firme */}
               <h4 style={{ fontSize: "14px", color: "white", marginBottom: "10px" }}>Vaši oglasi</h4>
               
               {mojiOglasi.length === 0 ? (
@@ -423,8 +284,9 @@ export default function ProfilPage() {
                           <i className="fa-solid fa-location-dot" style={{ marginRight: 4 }}></i> 
                           {oglas.grad || oglas.lokacija || "Nepoznato"} • 
                           <span style={{ marginLeft: 5 }}>{oglas.broj_pregleda || 0} pregleda</span> • 
-                          <span style={{ marginLeft: 5, color: oglas.status_oglasa === "aktivan" ? "#2ECC71" : "#FF3B30" }}>
-                            {oglas.status_oglasa === "aktivan" ? "Aktivan" : "Neaktivan"}
+                          {/* ISPRAVLJENO: Koristi se 'status' umjesto 'status_oglasa' */}
+                          <span style={{ marginLeft: 5, color: oglas.status === "aktivan" ? "#2ECC71" : "#FF3B30" }}>
+                            {oglas.status === "aktivan" ? "Aktivan" : "Neaktivan"}
                           </span>
                         </p>
                       </div>
@@ -481,11 +343,7 @@ export default function ProfilPage() {
                 <label style={{ fontSize: "13px", color: "#B0B0C0" }}>Fakultet</label>
                 <select value={fakultetId} onChange={(e) => setFakultetId(e.target.value)} style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", padding: "12px 15px", borderRadius: "10px", color: "white", fontSize: "14px", outline: "none", cursor: "pointer" }}>
                   <option value="">Izaberi fakultet</option>
-                  {fakulteti.map((fakultet) => (
-                    <option key={fakultet.id} value={fakultet.id}>
-                      {fakultet.naziv}
-                    </option>
-                  ))}
+                  {fakulteti.map((fakultet) => (<option key={fakultet.id} value={fakultet.id}>{fakultet.naziv}</option>))}
                 </select>
               </div>
             )}
@@ -513,7 +371,7 @@ export default function ProfilPage() {
             </button>
           </form>
 
-          {/* SAČUVANI OGLASI (Samo za studente) */}
+          {/* SAČUVANI OGLASI */}
           {profil?.uloga === "student" && (
             <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "20px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
               <h3 style={{ fontSize: "16px", color: "#FF5722", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>
@@ -521,7 +379,7 @@ export default function ProfilPage() {
               </h3>
               
               {sacuvani.length === 0 ? (
-                <p style={{ color: "#B0B0C0", fontSize: "14px" }}>Još uvijek nemate sačuvanih oglasa. Kliknite na srce na nekom oglasu da ga sačuvate ovdje.</p>
+                <p style={{ color: "#B0B0C0", fontSize: "14px" }}>Još uvijek nemate sačuvanih oglasa.</p>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   {sacuvani.map((item) => (
@@ -546,61 +404,34 @@ export default function ProfilPage() {
         </div>
       </main>
 
-      {/* --- MODAL ZA VERIFIKACIJU --- */}
+      {/* MODAL ZA VERIFIKACIJU */}
       {modalVerifikacijaOpen && (
-        <div 
-          onClick={() => !verifikacijaSubmitting && setModalVerifikacijaOpen(false)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 20, backdropFilter: "blur(6px)" }}
-        >
-          <form 
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handlePosaljiVerifikaciju}
-            style={{ background: "#141428", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 20, padding: 25, width: "100%", maxWidth: 480, display: "flex", flexDirection: "column", gap: 15, boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }}
-          >
+        <div onClick={() => !verifikacijaSubmitting && setModalVerifikacijaOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 20, backdropFilter: "blur(6px)" }}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={handlePosaljiVerifikaciju} style={{ background: "#141428", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 20, padding: 25, width: "100%", maxWidth: 480, display: "flex", flexDirection: "column", gap: 15, boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
               <h3 style={{ fontSize: 18, color: "#FF5722", display: "flex", alignItems: "center", gap: 10 }}>
                 <i className="fa-solid fa-shield-halved"></i> Verifikacija studenta
               </h3>
-              <button type="button" onClick={() => !verifikacijaSubmitting && setModalVerifikacijaOpen(false)} style={{ background: "transparent", border: "none", color: "#B0B0C0", fontSize: 20, cursor: "pointer" }}>
-                <i className="fa-solid fa-xmark"></i>
-              </button>
+              <button type="button" onClick={() => !verifikacijaSubmitting && setModalVerifikacijaOpen(false)} style={{ background: "transparent", border: "none", color: "#B0B0C0", fontSize: 20, cursor: "pointer" }}><i className="fa-solid fa-xmark"></i></button>
             </div>
 
-            <p style={{ fontSize: 13, color: "#B0B0C0", lineHeight: 1.5 }}>
-              Priložite kopiju indeksa i potvrdu o upisu kako bismo potvrdili status studenta.
-            </p>
+            <p style={{ fontSize: 13, color: "#B0B0C0", lineHeight: 1.5 }}>Priložite kopiju indeksa i potvrdu o upisu kako bismo potvrdili status studenta.</p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={{ fontSize: 13, color: "#B0B0C0" }}>Indeks (JPG, PNG, PDF — max 5MB) *</label>
-              <input 
-                type="file" 
-                accept="image/*,application/pdf" 
-                onChange={(e) => setVerifikacijaIndeks(e.target.files?.[0] ?? null)} 
-                style={{ background: "rgba(255,255,255,0.05)", border: "1px dashed rgba(255,255,255,0.2)", padding: "14px", borderRadius: "10px", color: "white", fontSize: "13px", cursor: "pointer", width: "100%" }} 
-              />
+              <input type="file" accept="image/*,application/pdf" onChange={(e) => setVerifikacijaIndeks(e.target.files?.[0] ?? null)} style={{ background: "rgba(255,255,255,0.05)", border: "1px dashed rgba(255,255,255,0.2)", padding: "14px", borderRadius: "10px", color: "white", fontSize: "13px", cursor: "pointer", width: "100%" }} />
               {verifikacijaIndeks && <span style={{ fontSize: 12, color: "#2ECC71" }}><i className="fa-solid fa-check"></i> {verifikacijaIndeks.name}</span>}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={{ fontSize: 13, color: "#B0B0C0" }}>Potvrda o upisu (JPG, PNG, PDF — max 5MB) *</label>
-              <input 
-                type="file" 
-                accept="image/*,application/pdf" 
-                onChange={(e) => setVerifikacijaPotvrda(e.target.files?.[0] ?? null)} 
-                style={{ background: "rgba(255,255,255,0.05)", border: "1px dashed rgba(255,255,255,0.2)", padding: "14px", borderRadius: "10px", color: "white", fontSize: "13px", cursor: "pointer", width: "100%" }} 
-              />
+              <input type="file" accept="image/*,application/pdf" onChange={(e) => setVerifikacijaPotvrda(e.target.files?.[0] ?? null)} style={{ background: "rgba(255,255,255,0.05)", border: "1px dashed rgba(255,255,255,0.2)", padding: "14px", borderRadius: "10px", color: "white", fontSize: "13px", cursor: "pointer", width: "100%" }} />
               {verifikacijaPotvrda && <span style={{ fontSize: 12, color: "#2ECC71" }}><i className="fa-solid fa-check"></i> {verifikacijaPotvrda.name}</span>}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={{ fontSize: 13, color: "#B0B0C0" }}>Napomena (opciono)</label>
-              <textarea 
-                value={verifikacijaNapomena} 
-                onChange={(e) => setVerifikacijaNapomena(e.target.value)} 
-                rows={3} 
-                placeholder="Npr. broj indeksa, dodatne informacije..."
-                style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", padding: "12px 15px", borderRadius: 10, color: "white", fontSize: 14, outline: "none", resize: "vertical", fontFamily: "inherit" }} 
-              />
+              <textarea value={verifikacijaNapomena} onChange={(e) => setVerifikacijaNapomena(e.target.value)} rows={3} placeholder="Npr. broj indeksa, dodatne informacije..." style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", padding: "12px 15px", borderRadius: 10, color: "white", fontSize: 14, outline: "none", resize: "vertical", fontFamily: "inherit" }} />
             </div>
 
             {verifikacijaGreska && (
@@ -610,24 +441,11 @@ export default function ProfilPage() {
             )}
 
             <div style={{ display: "flex", gap: 10, marginTop: 5 }}>
-              <button 
-                type="button" 
-                onClick={() => setModalVerifikacijaOpen(false)} 
-                disabled={verifikacijaSubmitting}
-                style={{ flex: 1, background: "transparent", color: "#B0B0C0", border: "1px solid rgba(255,255,255,0.15)", padding: 12, borderRadius: 10, fontWeight: 600, cursor: verifikacijaSubmitting ? "not-allowed" : "pointer" }}
-              >
+              <button type="button" onClick={() => setModalVerifikacijaOpen(false)} disabled={verifikacijaSubmitting} style={{ flex: 1, background: "transparent", color: "#B0B0C0", border: "1px solid rgba(255,255,255,0.15)", padding: 12, borderRadius: 10, fontWeight: 600, cursor: verifikacijaSubmitting ? "not-allowed" : "pointer" }}>
                 Otkaži
               </button>
-              <button 
-                type="submit" 
-                disabled={verifikacijaSubmitting}
-                style={{ flex: 2, background: "var(--primary-orange)", color: "white", border: "none", padding: 12, borderRadius: 10, fontWeight: 600, cursor: verifikacijaSubmitting ? "not-allowed" : "pointer", opacity: verifikacijaSubmitting ? 0.7 : 1, boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)" }}
-              >
-                {verifikacijaSubmitting ? (
-                  <><i className="fa-solid fa-spinner fa-spin" style={{ marginRight: 8 }}></i> Šaljem...</>
-                ) : (
-                  <><i className="fa-solid fa-paper-plane" style={{ marginRight: 8 }}></i> Pošalji zahtjev</>
-                )}
+              <button type="submit" disabled={verifikacijaSubmitting} style={{ flex: 2, background: "var(--primary-orange)", color: "white", border: "none", padding: 12, borderRadius: 10, fontWeight: 600, cursor: verifikacijaSubmitting ? "not-allowed" : "pointer", opacity: verifikacijaSubmitting ? 0.7 : 1, boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)" }}>
+                {verifikacijaSubmitting ? <><i className="fa-solid fa-spinner fa-spin" style={{ marginRight: 8 }}></i> Šaljem...</> : <><i className="fa-solid fa-paper-plane" style={{ marginRight: 8 }}></i> Pošalji zahtjev</>}
               </button>
             </div>
           </form>

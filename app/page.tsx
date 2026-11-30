@@ -63,7 +63,7 @@ export default function Home() {
       <main className="main-content">
         <section className="hero-section">
           <div className="hero-text">
-            <h2>Pronađi sve na jednom mestu</h2>
+            <h2>Pronađi sve na jednom mjestu</h2>
             <p>
               Stanovi, poslovi, skripte i cimeri za studente
               {user?.user_metadata?.ime ? `, ${user.user_metadata.ime}` : ""}.
