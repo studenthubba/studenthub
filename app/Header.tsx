@@ -15,7 +15,7 @@ import {
 
 export default function Header() {
   const pathname = usePathname();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
@@ -165,13 +165,14 @@ export default function Header() {
           setNeprocitane((prev) => prev + 1);
         }
       },
+      supabase,
     );
 
     return () => {
       aktivan = false;
-      void channel.unsubscribe();
+      void supabase.removeChannel(channel);
     };
-  }, [korisnikId]);
+  }, [korisnikId, supabase]);
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

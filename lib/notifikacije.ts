@@ -1,5 +1,5 @@
 import { createClient } from "./supabase";
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 
 export type Notifikacija = {
   id: number;
@@ -61,10 +61,20 @@ export async function oznaciSveNotifikacijeProcitanim(
 export function pretplatiSeNaNoveNotifikacije(
   korisnikId: number,
   onNova: (n: Notifikacija) => void,
+  client?: SupabaseClient,
 ): RealtimeChannel {
-  const supabase = createClient();
+  const supabase = client ?? createClient();
+  const channelName = `notifikacije_${korisnikId}`;
+
+  const postojeciKanal = supabase
+    .getChannels()
+    .find((ch) => ch.topic === `realtime:${channelName}`);
+  if (postojeciKanal) {
+    void supabase.removeChannel(postojeciKanal);
+  }
+
   return supabase
-    .channel(`notifikacije_${korisnikId}`)
+    .channel(channelName)
     .on(
       "postgres_changes",
       {
