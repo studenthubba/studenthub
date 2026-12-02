@@ -13,6 +13,11 @@ import {
   type Notifikacija,
 } from "../lib/notifikacije";
 
+type UserRole = "student" | "firma" | "admin";
+
+const isValidRole = (role: unknown): role is UserRole =>
+  role === "student" || role === "firma" || role === "admin";
+
 export default function Header() {
   const pathname = usePathname();
   const [supabase] = useState(() => createClient());
@@ -22,7 +27,7 @@ export default function Header() {
   const [tipNaloga, setTipNaloga] = useState<"student" | "firma">("student");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
-  const [userRole, setUserRole] = useState<"student" | "firma" | null>(null);
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fakulteti, setFakulteti] = useState<any[]>([]);
 
@@ -58,7 +63,7 @@ export default function Header() {
       if (currentUser) {
         setKorisnikId(null);
         const metaRole = currentUser.user_metadata?.uloga;
-        if (metaRole === "firma" || metaRole === "student") {
+        if (isValidRole(metaRole)) {
           setUserRole(metaRole);
         }
 
@@ -68,7 +73,7 @@ export default function Header() {
           .eq("auth_user_id", currentUser.id)
           .single();
 
-        if (korisnik?.uloga === "firma" || korisnik?.uloga === "student") {
+        if (isValidRole(korisnik?.uloga)) {
           setUserRole(korisnik.uloga);
         }
 
@@ -101,7 +106,7 @@ export default function Header() {
       if (currentUser) {
         setKorisnikId(null);
         const metaRole = currentUser.user_metadata?.uloga;
-        if (metaRole === "firma" || metaRole === "student") {
+        if (isValidRole(metaRole)) {
           setUserRole(metaRole);
         }
 
@@ -111,7 +116,7 @@ export default function Header() {
           .eq("auth_user_id", currentUser.id)
           .single()
           .then(({ data }) => {
-            if (data?.uloga === "firma" || data?.uloga === "student") {
+            if (isValidRole(data?.uloga)) {
               setUserRole(data.uloga);
             }
             if (data?.id) setKorisnikId(data.id);
@@ -395,6 +400,33 @@ export default function Header() {
               </>
             ) : (
               <>
+                {userRole === "admin" && (
+                  <Link
+                    href="/admin"
+                    title="Admin panel"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      background:
+                        pathname === "/admin"
+                          ? "linear-gradient(135deg, #FFD700, #FFA500)"
+                          : "rgba(255, 215, 0, 0.14)",
+                      border: "1px solid rgba(255, 215, 0, 0.55)",
+                      color: pathname === "/admin" ? "#141428" : "#FFD700",
+                      fontWeight: 700,
+                      fontSize: "13px",
+                      textDecoration: "none",
+                      boxShadow: "0 4px 14px rgba(255, 215, 0, 0.18)",
+                      transition: "var(--transition)",
+                    }}
+                  >
+                    <i className="fa-solid fa-shield-halved"></i>
+                    <span>Admin</span>
+                  </Link>
+                )}
                 <Link href="/dodaj" className="btn-icon" title="Dodaj oglas">
                   <i className="fa-solid fa-plus"></i>
                 </Link>
@@ -957,26 +989,26 @@ export default function Header() {
               />
             </div>
             <div className="input-group">
+              <label>Grad</label>
+              <input
+                type="text"
+                name="reg-grad"
+                placeholder="npr. Sarajevo"
+                required
+              />
+            </div>
+            <div className="input-group">
               <label>Lozinka (min. 6 karaktera)</label>
               <input
                 type="password"
                 name="reg-password"
                 placeholder="••••••••"
-                required
                 minLength={6}
-              />
-            </div>
-            <div className="input-group">
-              <label>Grad</label>
-              <input
-                type="text"
-                name="reg-grad"
-                placeholder="Sarajevo"
                 required
               />
             </div>
             <button type="submit" className="btn-submit">
-              Napravi nalog
+              Registruj se
             </button>
           </form>
         </div>
