@@ -24,20 +24,52 @@ export default function PorukePage() {
   const [userId, setUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // NOVO: Stanja za uređivanje i Toast
+  // Stanja za uređivanje, kontekstne menije (tri tačke) i Toast
   const [editingPorukaId, setEditingPorukaId] = useState<number | null>(null);
   const [editTekst, setEditTekst] = useState("");
+  const [openMessageMenuId, setOpenMessageMenuId] = useState<number | null>(null);
+  const [openRoomMenuId, setOpenRoomMenuId] = useState<number | null>(null);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error" | "info";
   } | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+
+  // Zatvaranje kontekstnih menija klikom van njih ili na Escape
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest("[data-context-menu]")) {
+        setOpenMessageMenuId(null);
+        setOpenRoomMenuId(null);
+        setHeaderMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenMessageMenuId(null);
+        setOpenRoomMenuId(null);
+        setHeaderMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   // 1. Inicijalizacija
   useEffect(() => {
     const init = async () => {
-      let mojeSobe: any[] | null = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let mojeSobe: any[] | null = null;
 
       const {
         data: { session },
@@ -161,8 +193,10 @@ export default function PorukePage() {
   }, [aktivnaSoba, supabase]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [poruke]);
+    if (editingPorukaId === null) {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [poruke, editingPorukaId]);
 
   // 3. Slanje poruke
   const handlePosalji = async () => {
@@ -186,9 +220,12 @@ export default function PorukePage() {
     }
   };
 
-  // NOVO: Brisanje cijele sobe
-  const handleObrisiChat = async (sobaId: number, e: React.MouseEvent) => {
-    e.stopPropagation();
+  // Brisanje cijele sobe
+  const handleObrisiChat = async (sobaId: number, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setOpenRoomMenuId(null);
+    setHeaderMenuOpen(false);
+
     if (!confirm("Da li ste sigurni da želite obrisati cijeli razgovor?"))
       return;
 
@@ -204,32 +241,37 @@ export default function PorukePage() {
         type: "error",
       });
     } else {
-      setSobe(sobe.filter((s) => s.id !== sobaId));
-      if (aktivnaSoba === sobaId) setAktivnaSoba(null);
+      setSobe((prev) => prev.filter((s) => s.id !== sobaId));
+      if (aktivnaSoba === sobaId) {
+        setAktivnaSoba(null);
+        setPoruke([]);
+      }
       setToast({ message: "Razgovor obrisan.", type: "success" });
     }
   };
 
-  // NOVO: Brisanje pojedinačne poruke
+  // Brisanje pojedinačne poruke
   const handleObrisiPoruku = async (porukaId: number) => {
+    setOpenMessageMenuId(null);
+
     const { error } = await supabase.from("poruke").delete().eq("id", porukaId);
     if (error) {
       console.error("Greška pri brisanju:", error);
       setToast({ message: "Greška: " + error.message, type: "error" });
     } else {
-      // RUČNO UKLANJAMO PORUKU IZ LISTE
       setPoruke((prev) => prev.filter((p) => p.id !== porukaId));
       setToast({ message: "Poruka obrisana.", type: "success" });
     }
   };
 
-  // NOVO: Uređivanje poruke
+  // Uređivanje poruke
   const handleUrediPoruku = async (porukaId: number) => {
-    if (!editTekst.trim()) return;
+    const trimmed = editTekst.trim();
+    if (!trimmed) return;
 
     const { error } = await supabase
       .from("poruke")
-      .update({ sadrzaj: editTekst })
+      .update({ sadrzaj: trimmed })
       .eq("id", porukaId);
 
     if (error) {
@@ -239,9 +281,8 @@ export default function PorukePage() {
         type: "error",
       });
     } else {
-      // RUČNO AŽURIRAMO PORUKU U LISTI
       setPoruke((prev) =>
-        prev.map((p) => (p.id === porukaId ? { ...p, sadrzaj: editTekst } : p)),
+        prev.map((p) => (p.id === porukaId ? { ...p, sadrzaj: trimmed } : p)),
       );
       setEditingPorukaId(null);
       setEditTekst("");
@@ -253,6 +294,8 @@ export default function PorukePage() {
     if (e.key === "Enter") handlePosalji();
   };
 
+  const aktivnaSobaObj = sobe.find((s) => s.id === aktivnaSoba) || null;
+
   if (loading)
     return (
       <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
@@ -263,6 +306,120 @@ export default function PorukePage() {
   return (
     <>
       <style jsx>{`
+        .context-dots-btn {
+          width: 30px;
+          height: 30px;
+          border-radius: 50%;
+          border: 1px solid transparent;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.72);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 0.18s ease;
+          flex-shrink: 0;
+        }
+        .context-dots-btn:hover,
+        .context-dots-btn.open {
+          background: rgba(255, 255, 255, 0.12);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #ffffff;
+        }
+        .context-dropdown {
+          position: absolute;
+          top: calc(100% + 6px);
+          right: 0;
+          min-width: 175px;
+          background: rgba(18, 18, 36, 0.98);
+          backdrop-filter: blur(18px);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          border-radius: 14px;
+          padding: 6px;
+          box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+          z-index: 60;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .context-menu-item {
+          width: 100%;
+          border: none;
+          background: transparent;
+          color: #f3f4f6;
+          padding: 9px 12px;
+          border-radius: 10px;
+          font-size: 13px;
+          font-weight: 500;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          cursor: pointer;
+          text-align: left;
+          transition: background 0.16s ease, color 0.16s ease;
+        }
+        .context-menu-item:hover {
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+        }
+        .context-menu-item.danger {
+          color: #ff5c52;
+        }
+        .context-menu-item.danger:hover {
+          background: rgba(255, 59, 48, 0.14);
+          color: #ff736a;
+        }
+        .inline-edit-box {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          min-width: 220px;
+        }
+        .inline-edit-input {
+          width: 100%;
+          background: rgba(10, 10, 22, 0.45);
+          border: 1px solid rgba(255, 255, 255, 0.35);
+          color: #ffffff;
+          padding: 8px 11px;
+          border-radius: 10px;
+          font-size: 13.5px;
+          line-height: 1.35;
+          outline: none;
+          transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .inline-edit-input:focus {
+          border-color: #ffffff;
+          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.16);
+        }
+        .inline-edit-actions {
+          display: flex;
+          gap: 6px;
+          justify-content: flex-end;
+        }
+        .inline-save-btn {
+          background: #ffffff;
+          color: #141428;
+          border: none;
+          padding: 5px 11px;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+        .inline-cancel-btn {
+          background: rgba(0, 0, 0, 0.25);
+          color: #ffffff;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          padding: 5px 10px;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 500;
+          cursor: pointer;
+        }
+
         @media (max-width: 768px) {
           .chat-sidebar {
             display: ${aktivnaSoba ? "none" : "flex"} !important;
@@ -312,6 +469,7 @@ export default function PorukePage() {
         }}
       >
         <div
+          ref={chatContainerRef}
           style={{
             display: "flex",
             height: "calc(100dvh - 240px)",
@@ -320,7 +478,7 @@ export default function PorukePage() {
             backdropFilter: "var(--glass-blur)",
             borderRadius: "24px",
             border: "1px solid var(--glass-border)",
-            overflow: "hidden",
+            overflow: "visible",
             maxWidth: "1000px",
             margin: "0 auto",
             boxShadow: "var(--glass-shadow)",
@@ -335,16 +493,35 @@ export default function PorukePage() {
               display: "flex",
               flexDirection: "column",
               background: "rgba(0,0,0,0.1)",
+              borderTopLeftRadius: "24px",
+              borderBottomLeftRadius: "24px",
             }}
           >
             <div
               style={{
                 padding: "20px",
                 borderBottom: "1px solid var(--glass-border)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
               }}
             >
-              <h3 style={{ fontSize: "18px", color: "white" }}>Poruke</h3>
+              <h3 style={{ fontSize: "18px", color: "white", margin: 0 }}>
+                Poruke
+              </h3>
+              <span
+                style={{
+                  fontSize: "12px",
+                  color: "var(--text-gray)",
+                  background: "rgba(255,255,255,0.05)",
+                  padding: "3px 9px",
+                  borderRadius: "999px",
+                }}
+              >
+                {sobe.length}
+              </span>
             </div>
+
             <div style={{ overflowY: "auto", flex: 1 }}>
               {sobe.length === 0 ? (
                 <p
@@ -358,93 +535,122 @@ export default function PorukePage() {
                   Nemate još uvijek nijednu aktivnu komunikaciju.
                 </p>
               ) : (
-                sobe.map((soba) => (
-                  <div
-                    key={soba.id}
-                    onClick={() => {
-                      setAktivnaSoba(soba.id);
-                      router.push(`/poruke?soba=${soba.id}`, { scroll: false });
-                    }}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "15px",
-                      padding: "15px 20px",
-                      cursor: "pointer",
-                      background:
-                        aktivnaSoba === soba.id
-                          ? "rgba(255,255,255,0.1)"
-                          : "transparent",
-                      borderLeft:
-                        aktivnaSoba === soba.id
-                          ? "3px solid var(--primary-orange)"
-                          : "3px solid transparent",
-                      borderBottom: "1px solid rgba(255,255,255,0.02)",
-                      transition: "all 0.2s",
-                      position: "relative",
-                    }}
-                  >
+                sobe.map((soba) => {
+                  const isSelected = aktivnaSoba === soba.id;
+                  const isMenuOpen = openRoomMenuId === soba.id;
+
+                  return (
                     <div
+                      key={soba.id}
+                      onClick={() => {
+                        setAktivnaSoba(soba.id);
+                        setOpenRoomMenuId(null);
+                        setHeaderMenuOpen(false);
+                        router.push(`/poruke?soba=${soba.id}`, {
+                          scroll: false,
+                        });
+                      }}
                       style={{
-                        width: "45px",
-                        height: "45px",
-                        borderRadius: "50%",
-                        background: soba.sagovornikSlika
-                          ? `url(${soba.sagovornikSlika}) center/cover`
-                          : "var(--primary-orange)",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center",
-                        fontWeight: "bold",
-                        color: "white",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {!soba.sagovornikSlika && soba.sagovornikIme.charAt(0)}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <h4
-                        style={{
-                          fontSize: "14px",
-                          color: "white",
-                          margin: 0,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {soba.sagovornikIme}
-                      </h4>
-                      <p
-                        style={{
-                          fontSize: "12px",
-                          color: "var(--text-gray)",
-                          margin: 0,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {soba.oglasNaslov}
-                      </p>
-                    </div>
-                    {/* DUGME ZA BRISANJE CHATA */}
-                    <button
-                      onClick={(e) => handleObrisiChat(soba.id, e)}
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: "#FF3B30",
+                        gap: "14px",
+                        padding: "14px 18px",
                         cursor: "pointer",
-                        fontSize: "16px",
-                        padding: "5px",
+                        background: isSelected
+                          ? "rgba(255,255,255,0.1)"
+                          : "transparent",
+                        borderLeft: isSelected
+                          ? "3px solid var(--primary-orange)"
+                          : "3px solid transparent",
+                        borderBottom: "1px solid rgba(255,255,255,0.03)",
+                        transition: "all 0.2s",
+                        position: "relative",
                       }}
-                      title="Obriši razgovor"
                     >
-                      <i className="fa-solid fa-trash"></i>
-                    </button>
-                  </div>
-                ))
+                      <div
+                        style={{
+                          width: "45px",
+                          height: "45px",
+                          borderRadius: "50%",
+                          background: soba.sagovornikSlika
+                            ? `url(${soba.sagovornikSlika}) center/cover`
+                            : "var(--primary-orange)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontWeight: "bold",
+                          color: "white",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {!soba.sagovornikSlika &&
+                          soba.sagovornikIme.charAt(0)}
+                      </div>
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <h4
+                          style={{
+                            fontSize: "14px",
+                            color: "white",
+                            margin: "0 0 2px 0",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {soba.sagovornikIme}
+                        </h4>
+                        <p
+                          style={{
+                            fontSize: "12px",
+                            color: "var(--text-gray)",
+                            margin: 0,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {soba.oglasNaslov}
+                        </p>
+                      </div>
+
+                      {/* KONTEKSTNI MENI (TRI TAČKE) ZA SOBU */}
+                      <div
+                        data-context-menu
+                        style={{ position: "relative" }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMessageMenuId(null);
+                            setHeaderMenuOpen(false);
+                            setOpenRoomMenuId(isMenuOpen ? null : soba.id);
+                          }}
+                          className={`context-dots-btn ${isMenuOpen ? "open" : ""}`}
+                          title="Opcije razgovora"
+                          aria-label="Opcije razgovora"
+                        >
+                          <i className="fa-solid fa-ellipsis-vertical"></i>
+                        </button>
+
+                        {isMenuOpen && (
+                          <div className="context-dropdown">
+                            <button
+                              type="button"
+                              onClick={(e) => handleObrisiChat(soba.id, e)}
+                              className="context-menu-item danger"
+                            >
+                              <i className="fa-solid fa-trash"></i>
+                              <span>Obriši chat</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
@@ -457,6 +663,8 @@ export default function PorukePage() {
               display: "flex",
               flexDirection: "column",
               minWidth: 0,
+              borderTopRightRadius: "24px",
+              borderBottomRightRadius: "24px",
             }}
           >
             {aktivnaSoba ? (
@@ -467,38 +675,98 @@ export default function PorukePage() {
                     borderBottom: "1px solid var(--glass-border)",
                     display: "flex",
                     alignItems: "center",
+                    justifyContent: "space-between",
                     gap: "15px",
-                    background: "rgba(0,0,0,0.1)",
+                    background: "rgba(0,0,0,0.12)",
+                    borderTopRightRadius: "24px",
                   }}
                 >
-                  <Link
-                    href="/poruke"
-                    className="mobile-back-btn"
-                    onClick={() => setAktivnaSoba(null)}
+                  <div
                     style={{
-                      color: "white",
-                      textDecoration: "none",
-                      marginRight: "10px",
-                      display: "none",
+                      display: "flex",
                       alignItems: "center",
-                      justifyContent: "center",
-                      width: "32px",
-                      height: "32px",
-                      borderRadius: "50%",
-                      background: "rgba(255,255,255,0.05)",
+                      gap: "12px",
+                      minWidth: 0,
                     }}
                   >
-                    <i className="fa-solid fa-arrow-left"></i>
-                  </Link>
-                  <div>
-                    <h3 style={{ fontSize: "16px", color: "white", margin: 0 }}>
-                      Razgovor
-                    </h3>
-                    <p
-                      style={{ fontSize: "12px", color: "#4CAF50", margin: 0 }}
+                    <Link
+                      href="/poruke"
+                      className="mobile-back-btn"
+                      onClick={() => setAktivnaSoba(null)}
+                      style={{
+                        color: "white",
+                        textDecoration: "none",
+                        display: "none",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: "32px",
+                        height: "32px",
+                        borderRadius: "50%",
+                        background: "rgba(255,255,255,0.05)",
+                        flexShrink: 0,
+                      }}
                     >
-                      Aktivan razgovor
-                    </p>
+                      <i className="fa-solid fa-arrow-left"></i>
+                    </Link>
+
+                    <div style={{ minWidth: 0 }}>
+                      <h3
+                        style={{
+                          fontSize: "16px",
+                          color: "white",
+                          margin: 0,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {aktivnaSobaObj?.sagovornikIme || "Razgovor"}
+                      </h3>
+                      <p
+                        style={{
+                          fontSize: "12px",
+                          color: "#4CAF50",
+                          margin: 0,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {aktivnaSobaObj?.oglasNaslov
+                          ? `${aktivnaSobaObj.oglasNaslov} • Aktivan razgovor`
+                          : "Aktivan razgovor"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* KONTEKSTNI MENI (TRI TAČKE) U ZAGLAVLJU CHATA */}
+                  <div data-context-menu style={{ position: "relative" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMessageMenuId(null);
+                        setOpenRoomMenuId(null);
+                        setHeaderMenuOpen((prev) => !prev);
+                      }}
+                      className={`context-dots-btn ${headerMenuOpen ? "open" : ""}`}
+                      title="Više opcija za razgovor"
+                      aria-label="Više opcija za razgovor"
+                    >
+                      <i className="fa-solid fa-ellipsis-vertical"></i>
+                    </button>
+
+                    {headerMenuOpen && (
+                      <div className="context-dropdown">
+                        <button
+                          type="button"
+                          onClick={(e) => handleObrisiChat(aktivnaSoba, e)}
+                          className="context-menu-item danger"
+                        >
+                          <i className="fa-solid fa-trash"></i>
+                          <span>Obriši cijeli chat</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -509,152 +777,159 @@ export default function PorukePage() {
                     overflowY: "auto",
                     display: "flex",
                     flexDirection: "column",
-                    gap: "15px",
+                    gap: "14px",
                   }}
                 >
                   {poruke.map((poruka) => {
                     const jeMoja = poruka.posiljalac_id === userId;
                     const jeUredjivanje = editingPorukaId === poruka.id;
+                    const isMenuOpen = openMessageMenuId === poruka.id;
 
                     return (
                       <div
                         key={poruka.id}
                         style={{
-                          maxWidth: "70%",
-                          padding: "12px 18px",
-                          borderRadius: "18px",
-                          fontSize: "14px",
-                          lineHeight: "1.4",
-                          position: "relative",
-                          background: jeMoja
-                            ? "var(--primary-orange)"
-                            : "rgba(255,255,255,0.08)",
-                          color: "white",
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: "6px",
                           alignSelf: jeMoja ? "flex-end" : "flex-start",
-                          borderBottomLeftRadius: jeMoja ? "18px" : "4px",
-                          borderBottomRightRadius: jeMoja ? "4px" : "18px",
-                          boxShadow: jeMoja
-                            ? "0 4px 15px rgba(255, 87, 34, 0.3)"
-                            : "none",
+                          flexDirection: jeMoja ? "row" : "row-reverse",
+                          maxWidth: "78%",
                         }}
                       >
-                        {jeUredjivanje ? (
+                        {/* KONTEKSTNI MENI (TRI TAČKE) NA PORUCI */}
+                        {jeMoja && !jeUredjivanje && (
                           <div
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "10px",
-                            }}
+                            data-context-menu
+                            style={{ position: "relative", marginTop: "6px" }}
                           >
-                            <input
-                              type="text"
-                              value={editTekst}
-                              onChange={(e) => setEditTekst(e.target.value)}
-                              style={{
-                                background: "rgba(0,0,0,0.2)",
-                                border: "none",
-                                color: "white",
-                                padding: "5px",
-                                borderRadius: "5px",
-                                outline: "none",
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenRoomMenuId(null);
+                                setHeaderMenuOpen(false);
+                                setOpenMessageMenuId(
+                                  isMenuOpen ? null : poruka.id,
+                                );
                               }}
-                            />
-                            <div
-                              style={{
-                                display: "flex",
-                                gap: "5px",
-                                justifyContent: "flex-end",
-                              }}
+                              className={`context-dots-btn ${isMenuOpen ? "open" : ""}`}
+                              title="Opcije poruke"
+                              aria-label="Opcije poruke"
                             >
-                              <button
-                                onClick={() => handleUrediPoruku(poruka.id)}
-                                style={{
-                                  background: "#4CAF50",
-                                  border: "none",
-                                  color: "white",
-                                  padding: "5px 10px",
-                                  borderRadius: "5px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Sačuvaj
-                              </button>
-                              <button
-                                onClick={() => setEditingPorukaId(null)}
-                                style={{
-                                  background: "rgba(255,255,255,0.2)",
-                                  border: "none",
-                                  color: "white",
-                                  padding: "5px 10px",
-                                  borderRadius: "5px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Otkaži
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            {poruka.sadrzaj}
-                            <span
-                              style={{
-                                fontSize: "10px",
-                                opacity: 0.6,
-                                marginTop: "5px",
-                                display: "block",
-                                textAlign: "right",
-                              }}
-                            >
-                              {new Date(poruka.poslano_u).toLocaleTimeString(
-                                "bs-BA",
-                                { hour: "2-digit", minute: "2-digit" },
-                              )}
-                            </span>
+                              <i className="fa-solid fa-ellipsis-vertical"></i>
+                            </button>
 
-                            {/* DUGMIĆI ZA UREĐIVANJE/BRISANJE */}
-                            {jeMoja && (
+                            {isMenuOpen && (
                               <div
+                                className="context-dropdown"
                                 style={{
-                                  display: "flex",
-                                  gap: "5px",
-                                  marginTop: "5px",
-                                  justifyContent: "flex-end",
+                                  right: jeMoja ? 0 : "auto",
+                                  left: jeMoja ? "auto" : 0,
                                 }}
                               >
                                 <button
+                                  type="button"
                                   onClick={() => {
+                                    setOpenMessageMenuId(null);
                                     setEditingPorukaId(poruka.id);
                                     setEditTekst(poruka.sadrzaj);
                                   }}
-                                  style={{
-                                    background: "transparent",
-                                    border: "none",
-                                    color: "rgba(255,255,255,0.6)",
-                                    cursor: "pointer",
-                                    fontSize: "12px",
-                                  }}
-                                  title="Uredi"
+                                  className="context-menu-item"
                                 >
                                   <i className="fa-solid fa-pen"></i>
+                                  <span>Uredi poruku</span>
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleObrisiPoruku(poruka.id)}
-                                  style={{
-                                    background: "transparent",
-                                    border: "none",
-                                    color: "rgba(255,255,255,0.6)",
-                                    cursor: "pointer",
-                                    fontSize: "12px",
-                                  }}
-                                  title="Obriši"
+                                  className="context-menu-item danger"
                                 >
                                   <i className="fa-solid fa-trash"></i>
+                                  <span>Obriši poruku</span>
                                 </button>
                               </div>
                             )}
-                          </>
+                          </div>
                         )}
+
+                        <div
+                          style={{
+                            padding: "12px 16px",
+                            borderRadius: "18px",
+                            fontSize: "14px",
+                            lineHeight: "1.45",
+                            position: "relative",
+                            background: jeMoja
+                              ? "var(--primary-orange)"
+                              : "rgba(255,255,255,0.08)",
+                            color: "white",
+                            borderBottomLeftRadius: jeMoja ? "18px" : "4px",
+                            borderBottomRightRadius: jeMoja ? "4px" : "18px",
+                            boxShadow: jeMoja
+                              ? "0 4px 15px rgba(255, 87, 34, 0.3)"
+                              : "none",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {jeUredjivanje ? (
+                            <div className="inline-edit-box">
+                              <input
+                                type="text"
+                                value={editTekst}
+                                autoFocus
+                                onChange={(e) => setEditTekst(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleUrediPoruku(poruka.id);
+                                  } else if (e.key === "Escape") {
+                                    setEditingPorukaId(null);
+                                    setEditTekst("");
+                                  }
+                                }}
+                                className="inline-edit-input"
+                              />
+                              <div className="inline-edit-actions">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingPorukaId(null);
+                                    setEditTekst("");
+                                  }}
+                                  className="inline-cancel-btn"
+                                >
+                                  Otkaži
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUrediPoruku(poruka.id)}
+                                  className="inline-save-btn"
+                                >
+                                  <i className="fa-solid fa-check"></i>
+                                  <span>Sačuvaj</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div>{poruka.sadrzaj}</div>
+                              <span
+                                style={{
+                                  fontSize: "10px",
+                                  opacity: 0.68,
+                                  marginTop: "5px",
+                                  display: "block",
+                                  textAlign: "right",
+                                }}
+                              >
+                                {new Date(poruka.poslano_u).toLocaleTimeString(
+                                  "bs-BA",
+                                  { hour: "2-digit", minute: "2-digit" },
+                                )}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -669,6 +944,7 @@ export default function PorukePage() {
                     gap: "10px",
                     alignItems: "center",
                     background: "rgba(0,0,0,0.1)",
+                    borderBottomRightRadius: "24px",
                   }}
                 >
                   <input
