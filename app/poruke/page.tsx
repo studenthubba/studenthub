@@ -27,7 +27,9 @@ export default function PorukePage() {
   // Stanja za uređivanje, kontekstne menije (tri tačke) i Toast
   const [editingPorukaId, setEditingPorukaId] = useState<number | null>(null);
   const [editTekst, setEditTekst] = useState("");
-  const [openMessageMenuId, setOpenMessageMenuId] = useState<number | null>(null);
+  const [openMessageMenuId, setOpenMessageMenuId] = useState<number | null>(
+    null,
+  );
   const [openRoomMenuId, setOpenRoomMenuId] = useState<number | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [toast, setToast] = useState<{
@@ -99,7 +101,8 @@ export default function PorukePage() {
             )
           `,
           )
-          .eq("korisnik_id", korisnik.id);
+          .eq("korisnik_id", korisnik.id)
+          .eq("sakriveno", false); // NOVO: Ne učitavaj sakrivene sobe
 
         mojeSobe = data;
 
@@ -228,32 +231,30 @@ export default function PorukePage() {
   };
 
   // Brisanje cijele sobe
-  const handleObrisiChat = async (sobaId: number, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setOpenRoomMenuId(null);
-    setHeaderMenuOpen(false);
-
-    if (!confirm("Da li ste sigurni da želite obrisati cijeli razgovor?"))
+  const handleObrisiChat = async (sobaId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (
+      !confirm("Da li ste sigurni da želite ukloniti ovaj razgovor iz prikaza?")
+    )
       return;
 
+    if (!userId) return;
+
+    // Umjesto brisanja, samo označavamo da je korisnik sakrio sobu
     const { error } = await supabase
-      .from("chat_sobe")
-      .delete()
-      .eq("id", sobaId);
+      .from("chat_ucesnici")
+      .update({ sakriveno: true, sakriveno_u: new Date().toISOString() })
+      .eq("chat_soba_id", sobaId)
+      .eq("korisnik_id", userId);
 
     if (error) {
-      console.error("Greška pri brisanju sobe:", error);
-      setToast({
-        message: "Greška pri brisanju: " + error.message,
-        type: "error",
-      });
+      console.error("Greška pri uklanjanju razgovora:", error);
+      setToast({ message: "Greška: " + error.message, type: "error" });
     } else {
-      setSobe((prev) => prev.filter((s) => s.id !== sobaId));
-      if (aktivnaSoba === sobaId) {
-        setAktivnaSoba(null);
-        setPoruke([]);
-      }
-      setToast({ message: "Razgovor obrisan.", type: "success" });
+      // Uklanjamo sobu iz lokalnog prikaza
+      setSobe(sobe.filter((s) => s.id !== sobaId));
+      if (aktivnaSoba === sobaId) setAktivnaSoba(null);
+      setToast({ message: "Razgovor uklonjen iz prikaza.", type: "success" });
     }
   };
 
@@ -367,7 +368,9 @@ export default function PorukePage() {
           gap: 6px;
           cursor: pointer;
           white-space: nowrap;
-          transition: background 0.15s ease, color 0.15s ease;
+          transition:
+            background 0.15s ease,
+            color 0.15s ease;
         }
         .pill-btn:hover {
           background: rgba(255, 255, 255, 0.1);
@@ -387,7 +390,9 @@ export default function PorukePage() {
           padding: 14px 18px;
           cursor: pointer;
           border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-          transition: background 0.16s ease, border-color 0.16s ease;
+          transition:
+            background 0.16s ease,
+            border-color 0.16s ease;
           position: relative;
         }
         .soba-row:hover {
@@ -602,8 +607,7 @@ export default function PorukePage() {
                           flexShrink: 0,
                         }}
                       >
-                        {!soba.sagovornikSlika &&
-                          soba.sagovornikIme.charAt(0)}
+                        {!soba.sagovornikSlika && soba.sagovornikIme.charAt(0)}
                       </div>
 
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -927,10 +931,12 @@ export default function PorukePage() {
                                     textAlign: "right",
                                   }}
                                 >
-                                  {new Date(poruka.poslano_u).toLocaleTimeString(
-                                    "bs-BA",
-                                    { hour: "2-digit", minute: "2-digit" },
-                                  )}
+                                  {new Date(
+                                    poruka.poslano_u,
+                                  ).toLocaleTimeString("bs-BA", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
                                 </span>
                               </>
                             )}
