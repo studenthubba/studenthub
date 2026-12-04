@@ -270,6 +270,11 @@ export default function Header() {
       prev.map((n) => (n.id === id ? { ...n, procitano: true } : n)),
     );
     setNeprocitane((prev) => Math.max(0, prev - 1));
+
+    // NOVO: Preusmjeravanje na target_url
+    if (notifikacija.target_url) {
+      window.location.href = notifikacija.target_url;
+    }
   };
 
   // Označavanje svih notifikacija kao pročitanih

@@ -8,6 +8,7 @@ export type Notifikacija = {
   sadrzaj: string | null;
   procitano: boolean;
   kreirano_u: string;
+  target_url?: string | null; // NOVO: dodato polje
 };
 
 export async function dohvatiNotifikacije(
