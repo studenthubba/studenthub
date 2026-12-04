@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
-import Toast from "../Toast";
+import Toast from "../components/Toast"; // ISPRAVLJENO
 import Header from "../Header";
 
 export default function DodajOglasPage() {

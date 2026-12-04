@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "../../../lib/supabase"; // Putanja do supabase klijenta
+import { createClient } from "../../../lib/supabase";
 import Header from "../../Header";
 
 export default function FirmaDashboardPage() {

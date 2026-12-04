@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
-import Toast from "../Toast";
+import Toast from "../components/Toast"; // ISPRAVLJENO
 
 export default function ForumPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -289,7 +289,6 @@ export default function ForumPage() {
                 <i className="fa-solid fa-xmark"></i>
               </button>
             )}
-            {/* DUGME "PRETRAŽI" */}
             <button
               style={{
                 background: "var(--primary-orange)",

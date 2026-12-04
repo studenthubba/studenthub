@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
-import Toast from "../Toast";
+import Toast from "../components/Toast"; // ISPRAVLJENO
 
 export default function PorukePage() {
   const supabase = createClient();
@@ -102,7 +102,7 @@ export default function PorukePage() {
           `,
           )
           .eq("korisnik_id", korisnik.id)
-          .eq("sakriveno", false); // NOVO: Ne učitavaj sakrivene sobe
+          .eq("sakriveno", false);
 
         mojeSobe = data;
 

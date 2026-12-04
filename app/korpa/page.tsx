@@ -100,8 +100,7 @@ export default function KorpaPage() {
         ? (form.elements.namedItem("adresa") as HTMLInputElement).value
         : null;
 
-    // Uzimamo ID prodavca iz prvog oglasa (pretpostavka je da je sve od istog prodavca)
-    // Napomena: Za pravu aplikaciju bi trebalo grupisati po prodavcu, ali za sada ovako
+    // Uzimamo ID prodavca iz prvog oglasa
     const { data: prviOglas } = await supabase
       .from("korpa_stavke")
       .select("oglas:oglas_id(korisnik_id)")
@@ -152,7 +151,7 @@ export default function KorpaPage() {
       return;
     }
 
-    // 3. Praznimo korpu
+    // 4. Praznimo korpu
     await supabase.from("korpa_stavke").delete().eq("korisnik_id", userId);
     setKorpa([]);
     setIsCheckoutModalOpen(false);

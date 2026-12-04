@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import Image from "next/image"; // DODANO
+import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";

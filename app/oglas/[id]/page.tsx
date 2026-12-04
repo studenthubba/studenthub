@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Image from "next/image"; // DODANO
+import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase";
 import Header from "../../Header";
-import Toast from "../../Toast";
+import Toast from "../../components/Toast"; // ISPRAVLJENO
 
 export default function OglasDetaljiPage() {
   const { id } = useParams();
