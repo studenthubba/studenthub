@@ -1267,7 +1267,7 @@ select option {
 }
 
 /* =========================================
-16. POPRAVKA ZA MOBILNI (body padding i donja traka)
+   16. POPRAVKA ZA MOBILNI (body padding i chat prikaz)
    ========================================= */
 @media (max-width: 767px) {
   body {
@@ -1292,10 +1292,34 @@ select option {
     padding: 6px 8px;
     flex-shrink: 0;
   }
-  /* Sakrij sidebar na mobilnom, prikaži na desktopu */
-@media (max-width: 767px) {
-  .chat-sidebar {
-    display: none !important;
+
+  .mobile-back-btn {
+    display: inline-flex !important;
+  }
+
+  .chat-shell {
+    height: calc(100dvh - 112px) !important;
+    min-height: 440px !important;
+    border-radius: 22px !important;
+  }
+
+  .chat-header {
+    padding: 12px 14px !important;
+    gap: 8px !important;
+  }
+
+  .chat-messages {
+    padding: 16px 14px !important;
+    gap: 12px !important;
+  }
+
+  .poruka-wrapper {
+    max-width: 88% !important;
+  }
+
+  .chat-input-bar {
+    padding: 11px 12px !important;
+    gap: 8px !important;
   }
 }
 
@@ -1303,5 +1327,4 @@ select option {
   .chat-sidebar {
     display: flex !important;
   }
-}
 }

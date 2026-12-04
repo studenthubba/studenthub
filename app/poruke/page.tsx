@@ -197,6 +197,14 @@ export default function PorukePage() {
     }
   }, [poruke, editingPorukaId]);
 
+  const handleNazadNaListu = () => {
+    setAktivnaSoba(null);
+    setOpenMessageMenuId(null);
+    setHeaderMenuOpen(false);
+    setEditingPorukaId(null);
+    router.replace("/poruke", { scroll: false });
+  };
+
   // 3. Slanje poruke
   const handlePosalji = async () => {
     if (novaPoruka.trim() === "" || !aktivnaSoba || !userId) return;
@@ -385,11 +393,17 @@ export default function PorukePage() {
         .soba-row:hover {
           background: rgba(255, 255, 255, 0.05);
         }
+        .poruka-wrapper {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          max-width: 78%;
+        }
         .inline-editor {
           display: flex;
           flex-direction: column;
           gap: 8px;
-          min-width: 230px;
+          min-width: 220px;
         }
         .inline-editor-field {
           width: 100%;
@@ -443,13 +457,13 @@ export default function PorukePage() {
             width: 100% !important;
           }
           .mobile-back-btn {
-            display: flex !important;
+            display: inline-flex !important;
           }
           main.main-content {
             padding-left: 10px !important;
             padding-right: 10px !important;
-            padding-top: 80px !important;
-            padding-bottom: 100px !important;
+            padding-top: 16px !important;
+            padding-bottom: 92px !important;
           }
         }
       `}</style>
@@ -481,6 +495,7 @@ export default function PorukePage() {
         }}
       >
         <div
+          className="chat-shell"
           style={{
             display: "flex",
             height: "calc(100dvh - 240px)",
@@ -674,8 +689,9 @@ export default function PorukePage() {
           >
             {aktivnaSoba ? (
               <>
-                {/* ZAGLAVLJE CHATA SA PILULA MENIJEM NA TRI TAČKE */}
+                {/* ZAGLAVLJE CHATA SA STRELICOM NAZAD I PILULA MENIJEM */}
                 <div
+                  className="chat-header"
                   style={{
                     padding: "14px 20px",
                     borderBottom: "1px solid var(--glass-border)",
@@ -690,29 +706,32 @@ export default function PorukePage() {
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      gap: "12px",
+                      gap: "10px",
                       minWidth: 0,
                     }}
                   >
-                    <Link
-                      href="/poruke"
+                    <button
+                      type="button"
+                      onClick={handleNazadNaListu}
                       className="mobile-back-btn"
-                      onClick={() => setAktivnaSoba(null)}
+                      aria-label="Nazad na listu poruka"
+                      title="Nazad na listu poruka"
                       style={{
                         color: "white",
-                        textDecoration: "none",
                         display: "none",
                         alignItems: "center",
                         justifyContent: "center",
-                        width: "32px",
-                        height: "32px",
-                        borderRadius: "50%",
+                        width: "34px",
+                        height: "34px",
+                        borderRadius: "999px",
+                        border: "1px solid rgba(255,255,255,0.12)",
                         background: "rgba(255,255,255,0.06)",
+                        cursor: "pointer",
                         flexShrink: 0,
                       }}
                     >
                       <i className="fa-solid fa-arrow-left"></i>
-                    </Link>
+                    </button>
 
                     <div style={{ minWidth: 0 }}>
                       <h3
@@ -731,7 +750,7 @@ export default function PorukePage() {
                         style={{
                           fontSize: "12px",
                           color: "#4CAF50",
-                          margin: 0,
+                          margin: "2px 0 0 0",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -782,6 +801,7 @@ export default function PorukePage() {
 
                 {/* LISTA PORUKA */}
                 <div
+                  className="chat-messages"
                   style={{
                     flex: 1,
                     padding: "20px",
@@ -799,12 +819,9 @@ export default function PorukePage() {
                     return (
                       <div
                         key={poruka.id}
+                        className="poruka-wrapper"
                         style={{
-                          display: "flex",
-                          flexDirection: "column",
                           alignItems: jeMoja ? "flex-end" : "flex-start",
-                          gap: "6px",
-                          maxWidth: "78%",
                           alignSelf: jeMoja ? "flex-end" : "flex-start",
                         }}
                       >
@@ -840,7 +857,7 @@ export default function PorukePage() {
                           {/* BALON PORUKE ILI INLINE UREĐIVANJE */}
                           <div
                             style={{
-                              padding: "12px 16px",
+                              padding: "11px 16px",
                               borderRadius: "18px",
                               fontSize: "14px",
                               lineHeight: "1.45",
@@ -904,8 +921,8 @@ export default function PorukePage() {
                                 <span
                                   style={{
                                     fontSize: "10px",
-                                    opacity: 0.68,
-                                    marginTop: "5px",
+                                    opacity: 0.72,
+                                    marginTop: "4px",
                                     display: "block",
                                     textAlign: "right",
                                   }}
@@ -953,8 +970,9 @@ export default function PorukePage() {
 
                 {/* UNOS NOVE PORUKE */}
                 <div
+                  className="chat-input-bar"
                   style={{
-                    padding: "15px 20px",
+                    padding: "14px 18px",
                     borderTop: "1px solid var(--glass-border)",
                     display: "flex",
                     gap: "10px",
@@ -973,17 +991,20 @@ export default function PorukePage() {
                       background: "rgba(255,255,255,0.05)",
                       border: "1px solid rgba(255,255,255,0.1)",
                       borderRadius: "20px",
-                      padding: "12px 20px",
+                      padding: "12px 18px",
                       color: "white",
                       outline: "none",
                       fontSize: "14px",
+                      minWidth: 0,
                     }}
                   />
                   <button
+                    type="button"
                     onClick={handlePosalji}
+                    aria-label="Pošalji poruku"
                     style={{
-                      width: "45px",
-                      height: "45px",
+                      width: "44px",
+                      height: "44px",
                       borderRadius: "50%",
                       background: "var(--primary-orange)",
                       color: "white",
@@ -1008,6 +1029,8 @@ export default function PorukePage() {
                   alignItems: "center",
                   justifyContent: "center",
                   color: "var(--text-gray)",
+                  padding: "20px",
+                  textAlign: "center",
                 }}
               >
                 <p>Izaberi razgovor sa lijeve strane.</p>
