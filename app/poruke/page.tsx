@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
+import Toast from "../Toast";
 
 export default function PorukePage() {
   const supabase = createClient();
@@ -23,14 +24,20 @@ export default function PorukePage() {
   const [userId, setUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // NOVO: Stanja za uređivanje i Toast
+  const [editingPorukaId, setEditingPorukaId] = useState<number | null>(null);
+  const [editTekst, setEditTekst] = useState("");
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error" | "info";
+  } | null>(null);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // 1. Inicijalizacija: Uzimamo ID korisnika i učitavamo sobe
+  // 1. Inicijalizacija
   useEffect(() => {
     const init = async () => {
-      // Deklarišemo mojeSobe ovdje, na nivou init funkcije
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let mojeSobe: any[] | null = null;
+      let mojeSobe: any[] | null = null; // eslint-disable-line @typescript-eslint/no-explicit-any
 
       const {
         data: { session },
@@ -49,7 +56,6 @@ export default function PorukePage() {
       if (korisnik) {
         setUserId(korisnik.id);
 
-        // Učitavamo sve sobe u kojima je korisnik učesnik
         const { data } = await supabase
           .from("chat_ucesnici")
           .select(
@@ -64,15 +70,12 @@ export default function PorukePage() {
           )
           .eq("korisnik_id", korisnik.id);
 
-        mojeSobe = data; // Dodjeljujemo vrijednost vanjskoj varijabli
+        mojeSobe = data;
 
         if (mojeSobe) {
-          // Za svaku sobu, trebamo uzeti ime drugog učesnika (sagovornika)
           const sobeSaDetaljima = await Promise.all(
             mojeSobe.map(async (item) => {
               const soba = item.chat_sobe;
-
-              // POPRAVLJENO: TypeScript cast za niz
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const sobaObj = soba as any;
 
@@ -83,7 +86,6 @@ export default function PorukePage() {
                 .neq("korisnik_id", korisnik.id)
                 .maybeSingle();
 
-              // POPRAVLJENO: TypeScript cast za niz
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const sagovornik = ostaliUcesnici?.korisnici as any;
 
@@ -101,11 +103,9 @@ export default function PorukePage() {
         }
       }
 
-      // Ako u URL-u ima ?soba=X, postavljamo je kao aktivnu
       if (sobaIdIzUrl) {
         setAktivnaSoba(Number(sobaIdIzUrl));
       } else if (mojeSobe && mojeSobe.length > 0) {
-        // Sada mojeSobe postoji u ovom kontekstu
         setAktivnaSoba(mojeSobe[0].chat_soba_id);
       }
 
@@ -115,7 +115,7 @@ export default function PorukePage() {
     init();
   }, [supabase, router, sobaIdIzUrl]);
 
-  // 2. Učitavanje poruka za aktivnu sobu + Realtime osluškivanje
+  // 2. Učitavanje poruka + Realtime
   useEffect(() => {
     if (!aktivnaSoba) return;
 
@@ -131,19 +131,26 @@ export default function PorukePage() {
 
     fetchPoruke();
 
-    // REALTIME: Osluškujemo nove poruke za ovu sobu
     const channel = supabase
       .channel(`soba_${aktivnaSoba}`)
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
+          event: "*",
           schema: "public",
           table: "poruke",
           filter: `chat_soba_id=eq.${aktivnaSoba}`,
         },
         (payload) => {
-          setPoruke((prev) => [...prev, payload.new]);
+          if (payload.eventType === "INSERT") {
+            setPoruke((prev) => [...prev, payload.new]);
+          } else if (payload.eventType === "UPDATE") {
+            setPoruke((prev) =>
+              prev.map((p) => (p.id === payload.new.id ? payload.new : p)),
+            );
+          } else if (payload.eventType === "DELETE") {
+            setPoruke((prev) => prev.filter((p) => p.id !== payload.old.id));
+          }
         },
       )
       .subscribe();
@@ -153,12 +160,11 @@ export default function PorukePage() {
     };
   }, [aktivnaSoba, supabase]);
 
-  // 3. Skrolovanje na dno kada se pojave nove poruke
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [poruke]);
 
-  // 4. Slanje poruke
+  // 3. Slanje poruke
   const handlePosalji = async () => {
     if (novaPoruka.trim() === "" || !aktivnaSoba || !userId) return;
 
@@ -172,8 +178,74 @@ export default function PorukePage() {
     });
 
     if (error) {
-      alert("Greška pri slanju: " + error.message);
+      setToast({
+        message: "Greška pri slanju: " + error.message,
+        type: "error",
+      });
       setNovaPoruka(tekst);
+    }
+  };
+
+  // NOVO: Brisanje cijele sobe
+  const handleObrisiChat = async (sobaId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("Da li ste sigurni da želite obrisati cijeli razgovor?"))
+      return;
+
+    const { error } = await supabase
+      .from("chat_sobe")
+      .delete()
+      .eq("id", sobaId);
+
+    if (error) {
+      console.error("Greška pri brisanju sobe:", error);
+      setToast({
+        message: "Greška pri brisanju: " + error.message,
+        type: "error",
+      });
+    } else {
+      setSobe(sobe.filter((s) => s.id !== sobaId));
+      if (aktivnaSoba === sobaId) setAktivnaSoba(null);
+      setToast({ message: "Razgovor obrisan.", type: "success" });
+    }
+  };
+
+  // NOVO: Brisanje pojedinačne poruke
+  const handleObrisiPoruku = async (porukaId: number) => {
+    const { error } = await supabase.from("poruke").delete().eq("id", porukaId);
+    if (error) {
+      console.error("Greška pri brisanju:", error);
+      setToast({ message: "Greška: " + error.message, type: "error" });
+    } else {
+      // RUČNO UKLANJAMO PORUKU IZ LISTE
+      setPoruke((prev) => prev.filter((p) => p.id !== porukaId));
+      setToast({ message: "Poruka obrisana.", type: "success" });
+    }
+  };
+
+  // NOVO: Uređivanje poruke
+  const handleUrediPoruku = async (porukaId: number) => {
+    if (!editTekst.trim()) return;
+
+    const { error } = await supabase
+      .from("poruke")
+      .update({ sadrzaj: editTekst })
+      .eq("id", porukaId);
+
+    if (error) {
+      console.error("Greška pri uređivanju:", error);
+      setToast({
+        message: "Greška pri uređivanju: " + error.message,
+        type: "error",
+      });
+    } else {
+      // RUČNO AŽURIRAMO PORUKU U LISTI
+      setPoruke((prev) =>
+        prev.map((p) => (p.id === porukaId ? { ...p, sadrzaj: editTekst } : p)),
+      );
+      setEditingPorukaId(null);
+      setEditTekst("");
+      setToast({ message: "Poruka uspješno uređena.", type: "success" });
     }
   };
 
@@ -219,6 +291,14 @@ export default function PorukePage() {
         <div className="shape shape-3"></div>
       </div>
 
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
+
       <Header />
 
       <main
@@ -246,7 +326,7 @@ export default function PorukePage() {
             boxShadow: "var(--glass-shadow)",
           }}
         >
-          {/* SIDEBAR (Lista soba) */}
+          {/* SIDEBAR */}
           <div
             className="chat-sidebar"
             style={{
@@ -301,6 +381,7 @@ export default function PorukePage() {
                           : "3px solid transparent",
                       borderBottom: "1px solid rgba(255,255,255,0.02)",
                       transition: "all 0.2s",
+                      position: "relative",
                     }}
                   >
                     <div
@@ -347,6 +428,21 @@ export default function PorukePage() {
                         {soba.oglasNaslov}
                       </p>
                     </div>
+                    {/* DUGME ZA BRISANJE CHATA */}
+                    <button
+                      onClick={(e) => handleObrisiChat(soba.id, e)}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: "#FF3B30",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        padding: "5px",
+                      }}
+                      title="Obriši razgovor"
+                    >
+                      <i className="fa-solid fa-trash"></i>
+                    </button>
                   </div>
                 ))
               )}
@@ -365,7 +461,6 @@ export default function PorukePage() {
           >
             {aktivnaSoba ? (
               <>
-                {/* Chat Header */}
                 <div
                   style={{
                     padding: "15px 20px",
@@ -407,7 +502,6 @@ export default function PorukePage() {
                   </div>
                 </div>
 
-                {/* Chat Messages */}
                 <div
                   style={{
                     flex: 1,
@@ -420,6 +514,8 @@ export default function PorukePage() {
                 >
                   {poruke.map((poruka) => {
                     const jeMoja = poruka.posiljalac_id === userId;
+                    const jeUredjivanje = editingPorukaId === poruka.id;
+
                     return (
                       <div
                         key={poruka.id}
@@ -442,28 +538,129 @@ export default function PorukePage() {
                             : "none",
                         }}
                       >
-                        {poruka.sadrzaj}
-                        <span
-                          style={{
-                            fontSize: "10px",
-                            opacity: 0.6,
-                            marginTop: "5px",
-                            display: "block",
-                            textAlign: "right",
-                          }}
-                        >
-                          {new Date(poruka.poslano_u).toLocaleTimeString(
-                            "bs-BA",
-                            { hour: "2-digit", minute: "2-digit" },
-                          )}
-                        </span>
+                        {jeUredjivanje ? (
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "10px",
+                            }}
+                          >
+                            <input
+                              type="text"
+                              value={editTekst}
+                              onChange={(e) => setEditTekst(e.target.value)}
+                              style={{
+                                background: "rgba(0,0,0,0.2)",
+                                border: "none",
+                                color: "white",
+                                padding: "5px",
+                                borderRadius: "5px",
+                                outline: "none",
+                              }}
+                            />
+                            <div
+                              style={{
+                                display: "flex",
+                                gap: "5px",
+                                justifyContent: "flex-end",
+                              }}
+                            >
+                              <button
+                                onClick={() => handleUrediPoruku(poruka.id)}
+                                style={{
+                                  background: "#4CAF50",
+                                  border: "none",
+                                  color: "white",
+                                  padding: "5px 10px",
+                                  borderRadius: "5px",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                Sačuvaj
+                              </button>
+                              <button
+                                onClick={() => setEditingPorukaId(null)}
+                                style={{
+                                  background: "rgba(255,255,255,0.2)",
+                                  border: "none",
+                                  color: "white",
+                                  padding: "5px 10px",
+                                  borderRadius: "5px",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                Otkaži
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            {poruka.sadrzaj}
+                            <span
+                              style={{
+                                fontSize: "10px",
+                                opacity: 0.6,
+                                marginTop: "5px",
+                                display: "block",
+                                textAlign: "right",
+                              }}
+                            >
+                              {new Date(poruka.poslano_u).toLocaleTimeString(
+                                "bs-BA",
+                                { hour: "2-digit", minute: "2-digit" },
+                              )}
+                            </span>
+
+                            {/* DUGMIĆI ZA UREĐIVANJE/BRISANJE */}
+                            {jeMoja && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  gap: "5px",
+                                  marginTop: "5px",
+                                  justifyContent: "flex-end",
+                                }}
+                              >
+                                <button
+                                  onClick={() => {
+                                    setEditingPorukaId(poruka.id);
+                                    setEditTekst(poruka.sadrzaj);
+                                  }}
+                                  style={{
+                                    background: "transparent",
+                                    border: "none",
+                                    color: "rgba(255,255,255,0.6)",
+                                    cursor: "pointer",
+                                    fontSize: "12px",
+                                  }}
+                                  title="Uredi"
+                                >
+                                  <i className="fa-solid fa-pen"></i>
+                                </button>
+                                <button
+                                  onClick={() => handleObrisiPoruku(poruka.id)}
+                                  style={{
+                                    background: "transparent",
+                                    border: "none",
+                                    color: "rgba(255,255,255,0.6)",
+                                    cursor: "pointer",
+                                    fontSize: "12px",
+                                  }}
+                                  title="Obriši"
+                                >
+                                  <i className="fa-solid fa-trash"></i>
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )}
                       </div>
                     );
                   })}
                   <div ref={chatEndRef} />
                 </div>
 
-                {/* Chat Input */}
                 <div
                   style={{
                     padding: "15px 20px",
