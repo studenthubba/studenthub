@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Image from "next/image"; // DODANO
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
@@ -335,7 +336,7 @@ export default function CimeriPage() {
       await supabase.from("swipe_odluke").upsert(
         {
           korisnik_id: userId,
-          oglas_id: trenutnaKartica.korisnikId, // NAPOMENA: Ovdje se čuva ID KORISNIKA, ne oglasa!
+          oglas_id: trenutnaKartica.korisnikId,
           odluka: odluka,
         },
         { onConflict: "korisnik_id,oglas_id" },
@@ -453,7 +454,6 @@ export default function CimeriPage() {
           </div>
         ) : (
           <>
-            {/* DUGME ZA PRIKAZ FILTERA */}
             <div
               style={{
                 display: "flex",
@@ -489,7 +489,6 @@ export default function CimeriPage() {
               </button>
             </div>
 
-            {/* FILTERI */}
             {showFilters && (
               <div
                 style={{
@@ -536,7 +535,6 @@ export default function CimeriPage() {
                   </button>
                 </div>
 
-                {/* SLAJDER ZA BUDŽET */}
                 <div
                   style={{
                     background: "rgba(255,255,255,0.03)",
@@ -631,7 +629,6 @@ export default function CimeriPage() {
                   </div>
                 </div>
 
-                {/* LOKACIJA */}
                 <div>
                   <label
                     htmlFor="filter-lokacija-input"
@@ -666,7 +663,6 @@ export default function CimeriPage() {
                   />
                 </div>
 
-                {/* ČEKBOKSOVI */}
                 <div>
                   <span
                     style={{
@@ -1289,11 +1285,16 @@ export default function CimeriPage() {
                           }
                           onPointerUp={isActive ? handlePointerUp : undefined}
                         >
-                          <div className="match-img-container">
-                            <img
+                          <div
+                            className="match-img-container"
+                            style={{ position: "relative" }}
+                          >
+                            <Image
                               src={card.slika}
                               alt="Profil"
-                              draggable={false}
+                              fill
+                              style={{ objectFit: "cover" }}
+                              sizes="(max-width: 768px) 100vw, 400px"
                             />
                             <div className="match-gradient"></div>
                             <div className="match-info">

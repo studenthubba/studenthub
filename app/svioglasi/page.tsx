@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
@@ -39,28 +40,34 @@ export default function SviOglasiPage() {
     const fetchOglasi = async () => {
       setLoading(true);
 
-      // 1. Uzimamo sve aktivne oglase
-      let query = supabase.from("oglas").select("*").eq("status", "aktivan");
+      let query = supabase
+        .from("oglas")
+        .select(
+          `
+          *,
+          oglasi_slike (slika_url)
+        `,
+        )
+        .eq("status", "aktivan");
+
       if (aktivniFilter === "stanovi") query = query.eq("tip", "stan");
       if (aktivniFilter === "poslovi") query = query.eq("tip", "posao");
       if (aktivniFilter === "skripte") query = query.eq("tip", "skripta");
-      if (aktivniFilter === "cimeri") query = query.eq("tip", "nepostojeci_tip");
+      if (aktivniFilter === "cimeri")
+        query = query.eq("tip", "nepostojeci_tip");
 
       const { data: oglasiData } = await query.order("datum_objave", {
         ascending: false,
       });
 
-      // 2. Uzimamo sve premium oglase (samo ID-jeve)
       const { data: premiumData } = await supabase
         .from("premium_oglasi")
         .select("id")
         .eq("is_premium", true);
 
-      // 3. Pravimo set premium ID-jeva
       const ids = new Set<number>(premiumData?.map((p) => p.id) || []);
       setPremiumIds(ids);
 
-      // 4. Ako je aktivan "premium" filter, ostavljamo samo premium oglase; inače sortiramo da premium idu prvi
       if (oglasiData) {
         const filtrirani =
           aktivniFilter === "premium"
@@ -72,7 +79,8 @@ export default function SviOglasiPage() {
           const bPrem = ids.has(b.id) ? 1 : 0;
           if (aPrem !== bPrem) return bPrem - aPrem;
           return (
-            new Date(b.datum_objave).getTime() - new Date(a.datum_objave).getTime()
+            new Date(b.datum_objave).getTime() -
+            new Date(a.datum_objave).getTime()
           );
         });
         setOglasi(sortirani);
@@ -265,8 +273,22 @@ export default function SviOglasiPage() {
               marginBottom: "25px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-              <h2 style={{ fontSize: "24px", fontWeight: "600", color: "white", margin: 0 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "14px",
+                flexWrap: "wrap",
+              }}
+            >
+              <h2
+                style={{
+                  fontSize: "24px",
+                  fontWeight: "600",
+                  color: "white",
+                  margin: 0,
+                }}
+              >
                 {aktivniFilter === "premium"
                   ? "Premium oglasi"
                   : "Najnoviji oglasi"}
@@ -292,7 +314,10 @@ export default function SviOglasiPage() {
                 >
                   <i className={`fa-solid ${trenutnaKategorija.ikona}`}></i>
                   <span>{trenutnaKategorija.label}</span>
-                  <i className="fa-solid fa-arrow-right" style={{ fontSize: "12px" }}></i>
+                  <i
+                    className="fa-solid fa-arrow-right"
+                    style={{ fontSize: "12px" }}
+                  ></i>
                 </Link>
               )}
             </div>
@@ -364,6 +389,8 @@ export default function SviOglasiPage() {
             >
               {oglasi.map((oglas) => {
                 const jePrem = premiumIds.has(oglas.id);
+                const prvaSlika = oglas.oglasi_slike?.[0]?.slika_url;
+
                 return (
                   <Link
                     key={oglas.id}
@@ -392,7 +419,8 @@ export default function SviOglasiPage() {
                           position: "absolute",
                           top: "-10px",
                           right: "20px",
-                          background: "linear-gradient(135deg, #FFD700, #FFA500)",
+                          background:
+                            "linear-gradient(135deg, #FFD700, #FFA500)",
                           color: "#1a1a1a",
                           padding: "4px 12px",
                           borderRadius: "20px",
@@ -409,35 +437,55 @@ export default function SviOglasiPage() {
                       </div>
                     )}
 
+                    {/* PRIKAZ SLIKE (ako postoji) ILI IKONE */}
                     <div
                       style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "flex-start",
+                        width: "100%",
+                        height: "180px",
+                        borderRadius: "16px",
                         marginBottom: "20px",
+                        overflow: "hidden",
+                        position: "relative",
+                        background: jePrem
+                          ? "rgba(255, 215, 0, 0.05)"
+                          : "rgba(255, 87, 34, 0.05)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
                       }}
                     >
-                      <div
-                        style={{
-                          width: "60px",
-                          height: "60px",
-                          background: jePrem
-                            ? "rgba(255, 215, 0, 0.15)"
-                            : "rgba(255, 87, 34, 0.15)",
-                          border: jePrem
-                            ? "1px solid rgba(255, 215, 0, 0.4)"
-                            : "1px solid rgba(255, 87, 34, 0.3)",
-                          borderRadius: "16px",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: "24px",
-                          color: jePrem ? "#FFD700" : "var(--primary-orange)",
-                        }}
-                      >
-                        <i className={`fa-solid ${getIkona(oglas.tip)}`}></i>
-                      </div>
+                      {prvaSlika ? (
+                        <Image
+                          src={prvaSlika}
+                          alt={oglas.naslov}
+                          fill
+                          style={{ objectFit: "cover" }}
+                          sizes="(max-width: 768px) 100vw, 300px"
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: "60px",
+                            height: "60px",
+                            background: jePrem
+                              ? "rgba(255, 215, 0, 0.15)"
+                              : "rgba(255, 87, 34, 0.15)",
+                            border: jePrem
+                              ? "1px solid rgba(255, 215, 0, 0.4)"
+                              : "1px solid rgba(255, 87, 34, 0.3)",
+                            borderRadius: "16px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: "24px",
+                            color: jePrem ? "#FFD700" : "var(--primary-orange)",
+                          }}
+                        >
+                          <i className={`fa-solid ${getIkona(oglas.tip)}`}></i>
+                        </div>
+                      )}
                     </div>
+
                     <div>
                       <h3
                         style={{
@@ -461,7 +509,13 @@ export default function SviOglasiPage() {
                         <i className="fa-solid fa-location-dot"></i>{" "}
                         {oglas.lokacija || "Nepoznato"}
                       </p>
-                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "8px",
+                          flexWrap: "wrap",
+                        }}
+                      >
                         {oglas.cijena && (
                           <span
                             style={{
