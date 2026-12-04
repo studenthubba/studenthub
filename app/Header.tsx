@@ -38,7 +38,7 @@ export default function Header() {
   const [neprocitane, setNeprocitane] = useState(0);
   const notifRef = useRef<HTMLDivElement>(null);
 
-  // Zatvaranje dropdown-a klikom van njega
+  // Zatvaranje dropdown-a klikom van njega ili na Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -48,8 +48,17 @@ export default function Header() {
         setNotifOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotifOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -262,16 +271,19 @@ export default function Header() {
   const oznaciKaoProcitano = async (id: number) => {
     const notifikacija = notifikacije.find((n) => n.id === id);
 
-    if (!notifikacija || notifikacija.procitano) return;
+    if (!notifikacija) return;
 
-    await oznaciNotifikacijuProcitanom(id);
+    if (!notifikacija.procitano) {
+      await oznaciNotifikacijuProcitanom(id);
 
-    setNotifikacije((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, procitano: true } : n)),
-    );
-    setNeprocitane((prev) => Math.max(0, prev - 1));
+      setNotifikacije((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, procitano: true } : n)),
+      );
+      setNeprocitane((prev) => Math.max(0, prev - 1));
+    }
 
-    // NOVO: Preusmjeravanje na target_url
+    setNotifOpen(false);
+
     if (notifikacija.target_url) {
       window.location.href = notifikacija.target_url;
     }
@@ -300,18 +312,264 @@ export default function Header() {
   // Pomoćna funkcija za određivanje ikonice na osnovu naslova
   const getIkonica = (naslov: string) => {
     const n = naslov.toLowerCase();
-    if (n.includes("poruk")) return { ikona: "fa-comment", boja: "#2575fc" };
-    if (n.includes("verifik")) return { ikona: "fa-check", boja: "#2ECC71" };
+    if (n.includes("poruk"))
+      return {
+        ikona: "fa-comment",
+        boja: "#2575fc",
+        bg: "rgba(37, 117, 252, 0.16)",
+      };
+    if (n.includes("verifik"))
+      return {
+        ikona: "fa-check",
+        boja: "#2ECC71",
+        bg: "rgba(46, 204, 113, 0.16)",
+      };
     if (n.includes("forum") || n.includes("tem"))
-      return { ikona: "fa-comments", boja: "var(--primary-orange)" };
+      return {
+        ikona: "fa-comments",
+        boja: "#ff6b35",
+        bg: "rgba(255, 107, 53, 0.16)",
+      };
     if (n.includes("oglas") || n.includes("stan"))
-      return { ikona: "fa-house", boja: "#6a11cb" };
-    return { ikona: "fa-bell", boja: "#FFB020" };
+      return {
+        ikona: "fa-house",
+        boja: "#9b59b6",
+        bg: "rgba(155, 89, 182, 0.16)",
+      };
+    return {
+      ikona: "fa-bell",
+      boja: "#FFB020",
+      bg: "rgba(255, 176, 32, 0.16)",
+    };
   };
 
   return (
     <>
       <style jsx>{`
+        @keyframes notifPop {
+          from {
+            opacity: 0;
+            transform: translateY(-8px) scale(0.98);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        .notif-bell-btn.open {
+          background: rgba(255, 87, 34, 0.16) !important;
+          border-color: rgba(255, 87, 34, 0.45) !important;
+          color: #ff7a4d !important;
+        }
+
+        .notif-dropdown {
+          position: absolute;
+          top: 52px;
+          right: 0;
+          width: 360px;
+          max-width: calc(100vw - 24px);
+          background: rgba(16, 16, 34, 0.96);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 20px;
+          box-shadow:
+            0 24px 60px rgba(0, 0, 0, 0.58),
+            0 0 0 1px rgba(255, 87, 34, 0.08);
+          z-index: 2000;
+          overflow: hidden;
+          animation: notifPop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .notif-header {
+          padding: 15px 18px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 10px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(255, 255, 255, 0.02);
+        }
+
+        .notif-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .notif-title {
+          color: #ffffff;
+          font-size: 14.5px;
+          font-weight: 700;
+          margin: 0;
+          letter-spacing: -0.01em;
+        }
+
+        .notif-count-pill {
+          font-size: 11px;
+          font-weight: 700;
+          color: #ff8c66;
+          background: rgba(255, 87, 34, 0.15);
+          border: 1px solid rgba(255, 87, 34, 0.3);
+          padding: 2px 8px;
+          border-radius: 999px;
+        }
+
+        .notif-mark-all {
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(255, 255, 255, 0.09);
+          color: #ffb088;
+          font-size: 11.5px;
+          font-weight: 600;
+          padding: 5px 10px;
+          border-radius: 999px;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: all 0.16s ease;
+        }
+
+        .notif-mark-all:hover {
+          background: rgba(255, 87, 34, 0.16);
+          border-color: rgba(255, 87, 34, 0.35);
+          color: #ffffff;
+        }
+
+        .notif-list {
+          max-height: 360px;
+          overflow-y: auto;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        }
+
+        .notif-list::-webkit-scrollbar {
+          width: 5px;
+        }
+
+        .notif-list::-webkit-scrollbar-thumb {
+          background: rgba(255, 255, 255, 0.16);
+          border-radius: 999px;
+        }
+
+        .notif-item {
+          width: 100%;
+          text-align: left;
+          border: none;
+          padding: 13px 16px;
+          display: flex;
+          gap: 12px;
+          align-items: flex-start;
+          cursor: pointer;
+          background: transparent;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+          transition: background 0.16s ease, transform 0.16s ease;
+        }
+
+        .notif-item:last-child {
+          border-bottom: none;
+        }
+
+        .notif-item.unread {
+          background: linear-gradient(
+            90deg,
+            rgba(255, 87, 34, 0.11) 0%,
+            rgba(255, 87, 34, 0.03) 100%
+          );
+        }
+
+        .notif-item:hover {
+          background: rgba(255, 255, 255, 0.06);
+        }
+
+        .notif-icon-box {
+          width: 38px;
+          height: 38px;
+          border-radius: 12px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px;
+          flex-shrink: 0;
+          margin-top: 1px;
+        }
+
+        .notif-content {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .notif-item-title {
+          font-size: 13px;
+          margin: 0 0 3px 0;
+          line-height: 1.3;
+          display: -webkit-box;
+          -webkit-line-clamp: 1;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+
+        .notif-item-body {
+          color: #b0b0c0;
+          font-size: 12px;
+          margin: 0 0 6px 0;
+          line-height: 1.4;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+
+        .notif-item-time {
+          font-size: 11px;
+          color: rgba(176, 176, 192, 0.72);
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .notif-unread-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #ff5722;
+          box-shadow: 0 0 10px rgba(255, 87, 34, 0.75);
+          margin-top: 6px;
+          flex-shrink: 0;
+        }
+
+        .notif-empty {
+          padding: 34px 20px;
+          text-align: center;
+          color: #b0b0c0;
+        }
+
+        .notif-empty-icon {
+          width: 44px;
+          height: 44px;
+          margin: 0 auto 10px;
+          border-radius: 14px;
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: rgba(176, 176, 192, 0.75);
+          font-size: 17px;
+        }
+
+        .notif-footer {
+          padding: 10px 16px;
+          border-top: 1px solid rgba(255, 255, 255, 0.07);
+          background: rgba(10, 10, 22, 0.55);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 11.5px;
+          color: #b0b0c0;
+        }
+
         @media (max-width: 768px) {
           .mobile-bottom-nav {
             display: flex !important;
@@ -385,6 +643,7 @@ export default function Header() {
             {!user ? (
               <>
                 <button
+                  type="button"
                   className="btn-login"
                   onClick={() => {
                     setIsModalOpen(true);
@@ -394,6 +653,7 @@ export default function Header() {
                   Prijava
                 </button>
                 <button
+                  type="button"
                   className="btn-register"
                   onClick={() => {
                     setIsModalOpen(true);
@@ -448,9 +708,13 @@ export default function Header() {
                 </Link>
                 <div ref={notifRef} style={{ position: "relative" }}>
                   <button
-                    onClick={() => setNotifOpen(!notifOpen)}
-                    className="btn-icon"
+                    type="button"
+                    onClick={() => setNotifOpen((prev) => !prev)}
+                    className={`btn-icon notif-bell-btn ${notifOpen ? "open" : ""}`}
                     title="Notifikacije"
+                    aria-label="Notifikacije"
+                    aria-expanded={notifOpen}
+                    aria-haspopup="menu"
                     style={{ position: "relative" }}
                   >
                     <i className="fa-solid fa-bell"></i>
@@ -471,6 +735,7 @@ export default function Header() {
                           alignItems: "center",
                           justifyContent: "center",
                           border: "2px solid var(--bg-dark)",
+                          boxShadow: "0 2px 8px rgba(255, 59, 48, 0.45)",
                         }}
                       >
                         {neprocitane > 9 ? "9+" : neprocitane}
@@ -479,153 +744,119 @@ export default function Header() {
                   </button>
 
                   {notifOpen && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "50px",
-                        right: "0",
-                        width: "340px",
-                        background: "rgba(20, 20, 40, 0.98)",
-                        backdropFilter: "blur(20px)",
-                        border: "1px solid var(--glass-border)",
-                        borderRadius: "16px",
-                        boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
-                        zIndex: 2000,
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          padding: "15px",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          borderBottom: "1px solid rgba(255,255,255,0.1)",
-                        }}
-                      >
-                        <h4
-                          style={{
-                            color: "white",
-                            fontSize: "14px",
-                            margin: 0,
-                          }}
-                        >
-                          Notifikacije
-                        </h4>
+                    <div className="notif-dropdown" role="menu">
+                      <div className="notif-header">
+                        <div className="notif-title-wrap">
+                          <h4 className="notif-title">Notifikacije</h4>
+                          {neprocitane > 0 && (
+                            <span className="notif-count-pill">
+                              {neprocitane} novo
+                            </span>
+                          )}
+                        </div>
                         {neprocitane > 0 && (
                           <button
+                            type="button"
                             onClick={oznaciSveProcitano}
-                            style={{
-                              background: "transparent",
-                              border: "none",
-                              color: "var(--primary-orange)",
-                              fontSize: "12px",
-                              cursor: "pointer",
-                            }}
+                            className="notif-mark-all"
                           >
-                            Označi sve
+                            <i className="fa-solid fa-check-double"></i>
+                            <span>Označi sve</span>
                           </button>
                         )}
                       </div>
 
-                      <div style={{ maxHeight: "350px", overflowY: "auto" }}>
+                      <div className="notif-list">
                         {notifikacije.length === 0 ? (
-                          <p
-                            style={{
-                              padding: "20px",
-                              textAlign: "center",
-                              color: "var(--text-gray)",
-                              fontSize: "13px",
-                            }}
-                          >
-                            Nema notifikacija.
-                          </p>
-                        ) : (
-                          notifikacije.map((n) => (
-                            <div
-                              key={n.id}
-                              onClick={() => oznaciKaoProcitano(n.id)}
+                          <div className="notif-empty">
+                            <div className="notif-empty-icon">
+                              <i className="fa-regular fa-bell-slash"></i>
+                            </div>
+                            <p
                               style={{
-                                padding: "12px 15px",
-                                display: "flex",
-                                gap: "12px",
-                                alignItems: "flex-start",
-                                cursor: "pointer",
-                                background: n.procitano
-                                  ? "transparent"
-                                  : "rgba(255,87,34,0.08)",
-                                borderBottom:
-                                  "1px solid rgba(255,255,255,0.03)",
-                                transition: "background 0.2s",
+                                margin: "0 0 3px 0",
+                                fontSize: "13px",
+                                fontWeight: 600,
+                                color: "#ffffff",
                               }}
                             >
-                              <div
-                                style={{
-                                  width: "36px",
-                                  height: "36px",
-                                  borderRadius: "50%",
-                                  background: getIkonica(n.naslov).boja,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  color: "white",
-                                  fontSize: "14px",
-                                  flexShrink: 0,
-                                }}
+                              Nema novih notifikacija
+                            </p>
+                            <p style={{ margin: 0, fontSize: "12px" }}>
+                              Ovdje će se pojaviti poruke, objave i ažuriranja.
+                            </p>
+                          </div>
+                        ) : (
+                          notifikacije.map((n) => {
+                            const ikonaMeta = getIkonica(n.naslov);
+
+                            return (
+                              <button
+                                key={n.id}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => oznaciKaoProcitano(n.id)}
+                                className={`notif-item ${!n.procitano ? "unread" : ""}`}
                               >
-                                <i
-                                  className={`fa-solid ${getIkonica(n.naslov).ikona}`}
-                                ></i>
-                              </div>
-                              <div style={{ flex: 1 }}>
-                                <h5
-                                  style={{
-                                    color: "white",
-                                    fontSize: "13px",
-                                    fontWeight: "600",
-                                    margin: "0 0 2px 0",
-                                  }}
-                                >
-                                  {n.naslov}
-                                </h5>
-                                <p
-                                  style={{
-                                    color: "var(--text-gray)",
-                                    fontSize: "12px",
-                                    margin: "0 0 4px 0",
-                                    lineHeight: 1.3,
-                                  }}
-                                >
-                                  {n.sadrzaj}
-                                </p>
-                                <span
-                                  style={{
-                                    fontSize: "10px",
-                                    color: "var(--text-gray)",
-                                    opacity: 0.7,
-                                  }}
-                                >
-                                  {n.kreirano_u
-                                    ? formatirajVrijeme(n.kreirano_u)
-                                    : ""}
-                                </span>
-                              </div>
-                              {!n.procitano && (
                                 <div
+                                  className="notif-icon-box"
                                   style={{
-                                    width: "8px",
-                                    height: "8px",
-                                    borderRadius: "50%",
-                                    background: "var(--primary-orange)",
-                                    marginTop: "6px",
-                                    flexShrink: 0,
+                                    background: ikonaMeta.bg,
+                                    color: ikonaMeta.boja,
+                                    border: `1px solid ${ikonaMeta.boja}33`,
                                   }}
-                                ></div>
-                              )}
-                            </div>
-                          ))
+                                >
+                                  <i
+                                    className={`fa-solid ${ikonaMeta.ikona}`}
+                                  ></i>
+                                </div>
+
+                                <div className="notif-content">
+                                  <h5
+                                    className="notif-item-title"
+                                    style={{
+                                      color: !n.procitano
+                                        ? "#ffffff"
+                                        : "rgba(255, 255, 255, 0.86)",
+                                      fontWeight: !n.procitano ? 700 : 600,
+                                    }}
+                                  >
+                                    {n.naslov}
+                                  </h5>
+                                  <p className="notif-item-body">{n.sadrzaj}</p>
+                                  {n.kreirano_u && (
+                                    <span className="notif-item-time">
+                                      <i
+                                        className="fa-regular fa-clock"
+                                        style={{ fontSize: "10px" }}
+                                      ></i>
+                                      {formatirajVrijeme(n.kreirano_u)}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!n.procitano && (
+                                  <span
+                                    className="notif-unread-dot"
+                                    aria-label="Nepročitano"
+                                  ></span>
+                                )}
+                              </button>
+                            );
+                          })
                         )}
                       </div>
+
+                      {notifikacije.length > 0 && (
+                        <div className="notif-footer">
+                          <span>Ukupno: {notifikacije.length}</span>
+                          <span>
+                            {neprocitane > 0
+                              ? `${neprocitane} nepročitanih`
+                              : "Sve pročitano"}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -830,7 +1061,11 @@ export default function Header() {
         }}
       >
         <div className="modal-content">
-          <button className="modal-close" onClick={() => setIsModalOpen(false)}>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={() => setIsModalOpen(false)}
+          >
             <i className="fa-solid fa-xmark"></i>
           </button>
           <div className="modal-header">
@@ -840,12 +1075,14 @@ export default function Header() {
 
           <div className="auth-tabs">
             <button
+              type="button"
               className={`auth-tab ${authTab === "login" ? "active" : ""}`}
               onClick={() => setAuthTab("login")}
             >
               Prijava
             </button>
             <button
+              type="button"
               className={`auth-tab ${authTab === "register" ? "active" : ""}`}
               onClick={() => setAuthTab("register")}
             >
