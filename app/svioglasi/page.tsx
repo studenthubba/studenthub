@@ -5,6 +5,27 @@ import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
 
+const KATEGORIJA_RUTE: Record<
+  string,
+  { href: string; label: string; ikona: string }
+> = {
+  stanovi: {
+    href: "/stanovi",
+    label: "Prikaži sve stanove",
+    ikona: "fa-building",
+  },
+  poslovi: {
+    href: "/poslovi",
+    label: "Prikaži sve poslove",
+    ikona: "fa-laptop-code",
+  },
+  skripte: {
+    href: "/skripte",
+    label: "Prikaži sve skripte",
+    ikona: "fa-file-code",
+  },
+};
+
 export default function SviOglasiPage() {
   const [aktivniFilter, setAktivniFilter] = useState("svi");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,6 +89,8 @@ export default function SviOglasiPage() {
     if (tip === "skripta") return "fa-file-code";
     return "fa-tag";
   };
+
+  const trenutnaKategorija = KATEGORIJA_RUTE[aktivniFilter] || null;
 
   if (loading)
     return (
@@ -237,12 +260,43 @@ export default function SviOglasiPage() {
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
+              flexWrap: "wrap",
+              gap: "12px",
               marginBottom: "25px",
             }}
           >
-            <h2 style={{ fontSize: "24px", fontWeight: "600", color: "white" }}>
-              {aktivniFilter === "premium" ? "Premium oglasi" : "Najnoviji oglasi"}
-            </h2>
+            <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+              <h2 style={{ fontSize: "24px", fontWeight: "600", color: "white", margin: 0 }}>
+                {aktivniFilter === "premium"
+                  ? "Premium oglasi"
+                  : "Najnoviji oglasi"}
+              </h2>
+
+              {trenutnaKategorija && (
+                <Link
+                  href={trenutnaKategorija.href}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "8px 16px",
+                    borderRadius: "999px",
+                    background: "rgba(255, 87, 34, 0.14)",
+                    border: "1px solid rgba(255, 87, 34, 0.4)",
+                    color: "#ffb088",
+                    fontSize: "13px",
+                    fontWeight: "600",
+                    textDecoration: "none",
+                    transition: "var(--transition)",
+                  }}
+                >
+                  <i className={`fa-solid ${trenutnaKategorija.ikona}`}></i>
+                  <span>{trenutnaKategorija.label}</span>
+                  <i className="fa-solid fa-arrow-right" style={{ fontSize: "12px" }}></i>
+                </Link>
+              )}
+            </div>
+
             <span
               style={{
                 color: "var(--primary-orange)",
@@ -275,7 +329,30 @@ export default function SviOglasiPage() {
                   ? "Trenutno nema aktivnih premium oglasa."
                   : "Nema oglasa u ovoj kategoriji."}
               </h3>
-              <p>Budi prvi koji će nešto objaviti!</p>
+              <p style={{ marginBottom: trenutnaKategorija ? "20px" : "0" }}>
+                Budi prvi koji će nešto objaviti!
+              </p>
+
+              {trenutnaKategorija && (
+                <Link
+                  href={trenutnaKategorija.href}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "10px 20px",
+                    borderRadius: "12px",
+                    background: "var(--primary-orange)",
+                    color: "white",
+                    fontSize: "14px",
+                    fontWeight: "600",
+                    textDecoration: "none",
+                  }}
+                >
+                  <span>{trenutnaKategorija.label}</span>
+                  <i className="fa-solid fa-arrow-right"></i>
+                </Link>
+              )}
             </div>
           ) : (
             <div
