@@ -280,16 +280,15 @@ Sati rada dnevno: ${satiDnevno}h
                 <option value="" disabled>
                   Izaberi kategoriju...
                 </option>
-                {jeFirma ? (
-                  <option value="poslovi">Posao / Praksa</option>
-                ) : (
-                  <>
-                    <option value="stanovi">Stan</option>
-                    <option value="poslovi">Posao / Praksa</option>
-                    <option value="skripte">Skripta / Materijal</option>
-                    <option value="cimeri">Cimer</option>
-                  </>
-                )}
+               {jeFirma ? (
+  <option value="poslovi">Posao / Praksa</option>
+) : (
+  <>
+    <option value="stanovi">Stan</option>
+    <option value="skripte">Skripta / Materijal</option>
+    <option value="cimeri">Cimer</option>
+  </>
+)}
               </select>
             </div>
 

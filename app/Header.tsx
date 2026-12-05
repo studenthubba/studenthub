@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase";
 import {
   dohvatiNotifikacije,
@@ -20,6 +20,7 @@ const isValidRole = (role: unknown): role is UserRole =>
 
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
   const [supabase] = useState(() => createClient());
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -285,7 +286,7 @@ export default function Header() {
     setNotifOpen(false);
 
     if (notifikacija.target_url) {
-      window.location.href = notifikacija.target_url;
+      router.push(notifikacija.target_url);
     }
   };
 
