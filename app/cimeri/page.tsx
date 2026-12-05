@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
+import EmptyState from "../components/EmptyState";
 
 export default function CimeriPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,6 +16,8 @@ export default function CimeriPage() {
   const [userId, setUserId] = useState<number | null>(null);
   const [isFirma, setIsFirma] = useState(false);
   const [mySlikaUrl, setMySlikaUrl] = useState<string | null>(null);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [deletingProfile, setDeletingProfile] = useState(false);
 
   // Osnovna polja
   const [budzet, setBudzet] = useState("");
@@ -66,166 +69,169 @@ export default function CimeriPage() {
     setCurrentIndex(0);
   };
 
-  useEffect(() => {
-    const init = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+  const loadCimeriData = useCallback(async () => {
+    setLoading(true);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
 
-      if (session) {
-        const metaUloga = session.user.user_metadata?.uloga;
+    if (session) {
+      const metaUloga = session.user.user_metadata?.uloga;
 
-        const { data: korisnik } = await supabase
-          .from("korisnici")
-          .select("id, slika_url, uloga")
-          .eq("auth_user_id", session.user.id)
+      const { data: korisnik } = await supabase
+        .from("korisnici")
+        .select("id, slika_url, uloga")
+        .eq("auth_user_id", session.user.id)
+        .single();
+
+      const firmaStatus =
+        korisnik?.uloga === "firma" || metaUloga === "firma";
+      setIsFirma(firmaStatus);
+
+      if (korisnik) {
+        setUserId(korisnik.id);
+        setMySlikaUrl(korisnik.slika_url || null);
+      }
+
+      if (firmaStatus) {
+        setCards([]);
+        setLoading(false);
+        return;
+      }
+
+      if (korisnik) {
+        const { data: profil } = await supabase
+          .from("matchmaking_prefili")
+          .select("*")
+          .eq("korisnik_id", korisnik.id)
           .single();
 
-        const firmaStatus =
-          korisnik?.uloga === "firma" || metaUloga === "firma";
-        setIsFirma(firmaStatus);
-
-        if (korisnik) {
-          setUserId(korisnik.id);
-          setMySlikaUrl(korisnik.slika_url || null);
+        if (profil) {
+          setMyProfile(profil);
+          setBudzet(profil.budzet_max?.toString() || "");
+          setOpis(profil.opis || "");
+          setTagovi(profil.lifestyle_tagovi || "");
+          setPusac(profil.pusac || false);
+          setPol(profil.pol || "svejedno");
+          setTraziCimera(profil.trazi_cimera || "svejedno");
+          setDatumUseljenja(profil.datum_useljenja || "");
+          setLokacija(profil.lokacija || "");
+          setMirITisina(profil.mir_i_tisina || false);
+          setZabave(profil.zabave || false);
+          setLjubimci(profil.ljubimci || false);
+        } else {
+          setMyProfile(null);
         }
 
-        if (firmaStatus) {
-          setCards([]);
-          setLoading(false);
-          return;
+        const { data: swipeOdluke } = await supabase
+          .from("swipe_odluke")
+          .select("oglas_id")
+          .eq("korisnik_id", korisnik.id)
+          .in("odluka", ["lajk", "odbijeno", "preskoceno"]);
+
+        const vecSwipovaniIds = Array.from(
+          new Set(swipeOdluke?.map((o) => o.oglas_id).filter(Boolean) || []),
+        );
+
+        let query = supabase
+          .from("matchmaking_prefili")
+          .select(
+            `
+            id, 
+            budzet_max, 
+            lifestyle_tagovi, 
+            opis, 
+            mir_i_tisina,
+            zabave,
+            ljubimci,
+            pusac,
+            pol,
+            trazi_cimera,
+            lokacija,
+            korisnici (id, ime, prezime, slika_url, grad, uloga)
+          `,
+          )
+          .neq("korisnik_id", korisnik.id)
+          .limit(20);
+
+        if (filterBudzet) {
+          query = query.lte("budzet_max", parseFloat(filterBudzet));
+        }
+        if (filterPusac) {
+          query = query.eq("pusac", true);
+        }
+        if (filterLjubimci) {
+          query = query.eq("ljubimci", true);
+        }
+        if (filterMirITisina) {
+          query = query.eq("mir_i_tisina", true);
+        }
+        if (filterZabave) {
+          query = query.eq("zabave", true);
+        }
+        if (filterLokacija) {
+          query = query.ilike("lokacija", `%${filterLokacija}%`);
         }
 
-        if (korisnik) {
-          const { data: profil } = await supabase
-            .from("matchmaking_prefili")
-            .select("*")
-            .eq("korisnik_id", korisnik.id)
-            .single();
+        if (vecSwipovaniIds.length > 0) {
+          query = query.not(
+            "korisnik_id",
+            "in",
+            `(${vecSwipovaniIds.join(",")})`,
+          );
+        }
 
-          if (profil) {
-            setMyProfile(profil);
-            setBudzet(profil.budzet_max?.toString() || "");
-            setOpis(profil.opis || "");
-            setTagovi(profil.lifestyle_tagovi || "");
-            setPusac(profil.pusac || false);
-            setPol(profil.pol || "svejedno");
-            setTraziCimera(profil.trazi_cimera || "svejedno");
-            setDatumUseljenja(profil.datum_useljenja || "");
-            setLokacija(profil.lokacija || "");
-            setMirITisina(profil.mir_i_tisina || false);
-            setZabave(profil.zabave || false);
-            setLjubimci(profil.ljubimci || false);
-          }
+        const { data: sviProfili } = await query;
 
-          const { data: swipeOdluke } = await supabase
-            .from("swipe_odluke")
-            .select("oglas_id")
-            .eq("korisnik_id", korisnik.id)
-            .in("odluka", ["lajk", "odbijeno"]);
+        if (sviProfili) {
+          const samoStudenti = sviProfili.filter(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (item: any) => item.korisnici?.uloga !== "firma",
+          );
 
-          const vecSwipovaniIds = swipeOdluke?.map((o) => o.oglas_id) || [];
+          setCards(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            samoStudenti.map((item: any) => {
+              const generisaniTagovi = [];
+              if (item.mir_i_tisina) generisaniTagovi.push("Mir i tišina");
+              if (item.zabave) generisaniTagovi.push("Zabave");
+              if (item.ljubimci) generisaniTagovi.push("Ljubimci");
+              if (item.pusac) generisaniTagovi.push("Pušač");
+              if (item.pol === "muski") generisaniTagovi.push("Muško");
+              if (item.pol === "zenski") generisaniTagovi.push("Žensko");
+              if (item.trazi_cimera === "cimera")
+                generisaniTagovi.push("Traži cimera");
+              if (item.trazi_cimera === "cimerku")
+                generisaniTagovi.push("Traži cimerku");
 
-          let query = supabase
-            .from("matchmaking_prefili")
-            .select(
-              `
-              id, 
-              budzet_max, 
-              lifestyle_tagovi, 
-              opis, 
-              mir_i_tisina,
-              zabave,
-              ljubimci,
-              pusac,
-              pol,
-              trazi_cimera,
-              lokacija,
-              korisnici (id, ime, prezime, slika_url, grad, uloga)
-            `,
-            )
-            .neq("korisnik_id", korisnik.id)
-            .limit(20);
+              const sviTagovi = item.lifestyle_tagovi
+                ? [
+                    ...generisaniTagovi,
+                    ...item.lifestyle_tagovi
+                      .split(",")
+                      .map((t: string) => t.trim()),
+                  ]
+                : generisaniTagovi;
 
-          if (filterBudzet) {
-            query = query.lte("budzet_max", parseFloat(filterBudzet));
-          }
-          if (filterPusac) {
-            query = query.eq("pusac", true);
-          }
-          if (filterLjubimci) {
-            query = query.eq("ljubimci", true);
-          }
-          if (filterMirITisina) {
-            query = query.eq("mir_i_tisina", true);
-          }
-          if (filterZabave) {
-            query = query.eq("zabave", true);
-          }
-          if (filterLokacija) {
-            query = query.ilike("lokacija", `%${filterLokacija}%`);
-          }
-
-          if (vecSwipovaniIds.length > 0) {
-            query = query.not(
-              "korisnik_id",
-              "in",
-              `(${vecSwipovaniIds.join(",")})`,
-            );
-          }
-
-          const { data: sviProfili } = await query;
-
-          if (sviProfili) {
-            const samoStudenti = sviProfili.filter(
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              (item: any) => item.korisnici?.uloga !== "firma",
-            );
-
-            setCards(
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              samoStudenti.map((item: any) => {
-                const generisaniTagovi = [];
-                if (item.mir_i_tisina) generisaniTagovi.push("Mir i tišina");
-                if (item.zabave) generisaniTagovi.push("Zabave");
-                if (item.ljubimci) generisaniTagovi.push("Ljubimci");
-                if (item.pusac) generisaniTagovi.push("Pušač");
-                if (item.pol === "muski") generisaniTagovi.push("Muško");
-                if (item.pol === "zenski") generisaniTagovi.push("Žensko");
-                if (item.trazi_cimera === "cimera")
-                  generisaniTagovi.push("Traži cimera");
-                if (item.trazi_cimera === "cimerku")
-                  generisaniTagovi.push("Traži cimerku");
-
-                const sviTagovi = item.lifestyle_tagovi
-                  ? [
-                      ...generisaniTagovi,
-                      ...item.lifestyle_tagovi
-                        .split(",")
-                        .map((t: string) => t.trim()),
-                    ]
-                  : generisaniTagovi;
-
-                return {
-                  id: item.id,
-                  korisnikId: item.korisnici?.id,
-                  ime: `${item.korisnici?.ime || "Nepoznato"} ${item.korisnici?.prezime?.charAt(0) || ""}.`,
-                  grad: item.korisnici?.grad || "Sarajevo",
-                  slika:
-                    item.korisnici?.slika_url ||
-                    "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80",
-                  tagovi: sviTagovi.length > 0 ? sviTagovi : ["Student"],
-                  bio: item.opis || "Nema opisa.",
-                  budzet: `${item.budzet_max || "?"} KM/mj`,
-                };
-              }),
-            );
-          }
+              return {
+                id: item.id,
+                korisnikId: item.korisnici?.id,
+                ime: `${item.korisnici?.ime || "Nepoznato"} ${item.korisnici?.prezime?.charAt(0) || ""}.`,
+                grad: item.korisnici?.grad || "Sarajevo",
+                slika:
+                  item.korisnici?.slika_url ||
+                  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80",
+                tagovi: sviTagovi.length > 0 ? sviTagovi : ["Student"],
+                bio: item.opis || "Nema opisa.",
+                budzet: `${item.budzet_max || "?"} KM/mj`,
+              };
+            }),
+          );
+          setCurrentIndex(0);
         }
       }
-      setLoading(false);
-    };
-    init();
+    }
+    setLoading(false);
   }, [
     supabase,
     filterBudzet,
@@ -235,6 +241,10 @@ export default function CimeriPage() {
     filterMirITisina,
     filterZabave,
   ]);
+
+  useEffect(() => {
+    loadCimeriData();
+  }, [loadCimeriData]);
 
   const handleUploadSlike = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
@@ -294,31 +304,70 @@ export default function CimeriPage() {
     }
     setSaving(true);
 
-    const { error } = await supabase.from("matchmaking_prefili").upsert(
-      {
-        korisnik_id: userId,
-        budzet_max: parseFloat(budzet) || 0,
-        opis: opis,
-        lifestyle_tagovi: tagovi,
-        pusac: pusac,
-        pol: pol,
-        trazi_cimera: traziCimera,
-        datum_useljenja: datumUseljenja,
-        lokacija: lokacija,
-        mir_i_tisina: mirITisina,
-        zabave: zabave,
-        ljubimci: ljubimci,
-      },
-      { onConflict: "korisnik_id" },
-    );
+    const payload = {
+      korisnik_id: userId,
+      budzet_max: parseFloat(budzet) || 0,
+      opis: opis,
+      lifestyle_tagovi: tagovi,
+      pusac: pusac,
+      pol: pol,
+      trazi_cimera: traziCimera,
+      datum_useljenja: datumUseljenja || null,
+      lokacija: lokacija,
+      mir_i_tisina: mirITisina,
+      zabave: zabave,
+      ljubimci: ljubimci,
+    };
+
+    const { data: savedData, error } = await supabase
+      .from("matchmaking_prefili")
+      .upsert(payload, { onConflict: "korisnik_id" })
+      .select()
+      .single();
 
     if (error) {
       alert("Greška: " + error.message);
     } else {
-      alert("Profil uspješno sačuvan!");
-      window.location.reload();
+      setMyProfile(savedData || payload);
+      setIsEditingProfile(false);
+      alert("Profil za cimere uspješno sačuvan!");
+      await loadCimeriData();
     }
     setSaving(false);
+  };
+
+  const handleDeleteProfile = async () => {
+    if (!userId || !myProfile || deletingProfile) return;
+    const confirmed = confirm(
+      "Jesi li sigurna da želiš obrisati svoj profil za cimera (npr. ako si već pronašla cimera)?",
+    );
+    if (!confirmed) return;
+
+    setDeletingProfile(true);
+    const { error } = await supabase
+      .from("matchmaking_prefili")
+      .delete()
+      .eq("korisnik_id", userId);
+
+    if (error) {
+      alert("Greška pri brisanju profila: " + error.message);
+    } else {
+      setMyProfile(null);
+      setIsEditingProfile(false);
+      setBudzet("");
+      setOpis("");
+      setTagovi("");
+      setPusac(false);
+      setPol("svejedno");
+      setTraziCimera("svejedno");
+      setDatumUseljenja("");
+      setLokacija("");
+      setMirITisina(false);
+      setZabave(false);
+      setLjubimci(false);
+      alert("Profil za cimera je obrisan.");
+    }
+    setDeletingProfile(false);
   };
 
   const handleSwipe = async (direction: "left" | "right" | "up") => {
@@ -344,7 +393,9 @@ export default function CimeriPage() {
     }
 
     setTimeout(() => {
-      setCurrentIndex((prev) => prev + 1);
+      setCards((prev) =>
+        prev.filter((_, idx) => idx !== currentIndex),
+      );
       setSwipeDirection(null);
       setDragOffsetX(0);
     }, 400);
@@ -384,6 +435,8 @@ export default function CimeriPage() {
         Učitavanje...
       </div>
     );
+
+  const showProfileForm = Boolean(userId && (!myProfile || isEditingProfile));
 
   return (
     <>
@@ -487,6 +540,58 @@ export default function CimeriPage() {
                 <i className="fa-solid fa-sliders"></i>
                 {showFilters ? "Sakrij filtere" : "Prikaži filtere"}
               </button>
+
+              {userId && myProfile && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingProfile((prev) => !prev)}
+                    style={{
+                      background: isEditingProfile
+                        ? "rgba(255, 87, 34, 0.18)"
+                        : "var(--glass-bg)",
+                      border: isEditingProfile
+                        ? "1px solid var(--primary-orange)"
+                        : "1px solid var(--glass-border)",
+                      color: "white",
+                      padding: "10px 18px",
+                      borderRadius: "12px",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      fontSize: "14px",
+                      fontWeight: "600",
+                    }}
+                  >
+                    <i className="fa-solid fa-user-pen"></i>
+                    {isEditingProfile ? "Zatvori uređivanje" : "Uredi moj profil"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDeleteProfile}
+                    disabled={deletingProfile}
+                    style={{
+                      background: "rgba(255, 59, 48, 0.12)",
+                      border: "1px solid rgba(255, 59, 48, 0.35)",
+                      color: "#FF3B30",
+                      padding: "10px 18px",
+                      borderRadius: "12px",
+                      cursor: deletingProfile ? "not-allowed" : "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      fontSize: "14px",
+                      fontWeight: "600",
+                      opacity: deletingProfile ? 0.7 : 1,
+                    }}
+                  >
+                    <i className="fa-solid fa-trash"></i>
+                    {deletingProfile ? "Brišem..." : "Obriši profil"}
+                  </button>
+                </>
+              )}
             </div>
 
             {showFilters && (
@@ -823,7 +928,7 @@ export default function CimeriPage() {
               </div>
             )}
 
-            {!myProfile && userId ? (
+            {showProfileForm ? (
               <div
                 style={{
                   maxWidth: "500px",
@@ -835,7 +940,9 @@ export default function CimeriPage() {
                 }}
               >
                 <h3 style={{ color: "white", marginBottom: "20px" }}>
-                  Popuni svoj profil za cimere
+                  {myProfile
+                    ? "Uredi svoj profil za cimere"
+                    : "Kreiraj oglas / profil za cimera"}
                 </h3>
                 <p
                   style={{
@@ -844,7 +951,9 @@ export default function CimeriPage() {
                     fontSize: "14px",
                   }}
                 >
-                  Da bi te drugi mogli pronaći, moraš unijeti osnovne podatke.
+                  {myProfile
+                    ? "Ažuriraj svoje podatke i preferencije ili obriši profil ako si već pronašla cimera."
+                    : "Da bi te drugi mogli pronaći, moraš unijeti osnovne podatke."}
                 </p>
 
                 <div
@@ -1195,22 +1304,42 @@ export default function CimeriPage() {
                     <label>Pušač</label>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    style={{
-                      padding: "12px",
-                      background: "var(--primary-orange)",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "8px",
-                      fontWeight: "bold",
-                      marginTop: "10px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {saving ? "Čuvanje..." : "Sačuvaj profil"}
-                  </button>
+                  <div style={{ display: "flex", gap: "10px", marginTop: "10px" }}>
+                    {myProfile && (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingProfile(false)}
+                        style={{
+                          flex: 1,
+                          padding: "12px",
+                          background: "transparent",
+                          color: "var(--text-gray)",
+                          border: "1px solid var(--glass-border)",
+                          borderRadius: "8px",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Otkaži
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      style={{
+                        flex: 2,
+                        padding: "12px",
+                        background: "var(--primary-orange)",
+                        color: "white",
+                        border: "none",
+                        borderRadius: "8px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {saving ? "Čuvanje..." : "Sačuvaj profil"}
+                    </button>
+                  </div>
                 </form>
               </div>
             ) : (
@@ -1227,24 +1356,11 @@ export default function CimeriPage() {
 
                 <div className="card-stack-container">
                   {currentIndex >= cards.length ? (
-                    <div
-                      style={{
-                        textAlign: "center",
-                        padding: "50px 20px",
-                        color: "var(--text-gray)",
-                      }}
-                    >
-                      <i
-                        className="fa-solid fa-face-smile-wink"
-                        style={{
-                          fontSize: "50px",
-                          color: "var(--primary-orange)",
-                          marginBottom: "20px",
-                        }}
-                      ></i>
-                      <h3>Nema više profila!</h3>
-                      <p>Trenutno nema studenata koji traže cimera.</p>
-                    </div>
+                    <EmptyState
+                      icon="fa-face-smile-wink"
+                      title="Nema više profila!"
+                      description="Trenutno nema studenata koji traže cimera."
+                    />
                   ) : (
                     cards.map((card, index) => {
                       const isActive = index === currentIndex;
@@ -1328,6 +1444,7 @@ export default function CimeriPage() {
                 {currentIndex < cards.length && (
                   <div className="action-buttons">
                     <button
+                      type="button"
                       className="btn-action btn-reject"
                       onClick={() => handleSwipe("left")}
                       title="Odbij"
@@ -1335,6 +1452,7 @@ export default function CimeriPage() {
                       <i className="fa-solid fa-xmark"></i>
                     </button>
                     <button
+                      type="button"
                       className="btn-action btn-super"
                       onClick={() => handleSwipe("up")}
                       title="Sačuvaj za kasnije"
@@ -1342,6 +1460,7 @@ export default function CimeriPage() {
                       <i className="fa-solid fa-star"></i>
                     </button>
                     <button
+                      type="button"
                       className="btn-action btn-accept"
                       onClick={() => handleSwipe("right")}
                       title="Prihvati"

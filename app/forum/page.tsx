@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
-import Toast from "../components/Toast"; // ISPRAVLJENO
+import Toast from "../components/Toast";
+import EmptyState from "../components/EmptyState";
 
 export default function ForumPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -145,6 +146,13 @@ export default function ForumPage() {
     "Ispiti i skripte",
   ];
 
+  const imaAktivneFiltere = pretraga.trim() !== "" || aktivniFilter !== "Sve";
+
+  const resetFiltereIPretragu = () => {
+    setPretraga("");
+    setAktivniFilter("Sve");
+  };
+
   if (loading)
     return (
       <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
@@ -207,6 +215,7 @@ export default function ForumPage() {
             </p>
           </div>
           <button
+            type="button"
             onClick={() => setIsModalOpen(true)}
             style={{
               background: "var(--primary-orange)",
@@ -275,6 +284,7 @@ export default function ForumPage() {
             />
             {pretraga && (
               <button
+                type="button"
                 onClick={() => setPretraga("")}
                 style={{
                   background: "transparent",
@@ -290,6 +300,7 @@ export default function ForumPage() {
               </button>
             )}
             <button
+              type="button"
               style={{
                 background: "var(--primary-orange)",
                 color: "white",
@@ -365,26 +376,27 @@ export default function ForumPage() {
         {/* LISTA TEMA */}
         <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
           {filtriraneTeme.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "50px",
-                color: "var(--text-gray)",
-              }}
-            >
-              <i
-                className="fa-solid fa-comments"
-                style={{
-                  fontSize: "50px",
-                  marginBottom: "20px",
-                  color: "var(--primary-orange)",
-                }}
-              ></i>
-              <h3 style={{ fontSize: "20px", color: "white" }}>
-                Nema pronađenih tema.
-              </h3>
-              <p>Pokušajte promijeniti pretragu ili filter.</p>
-            </div>
+            <EmptyState
+              icon="fa-comments"
+              title={
+                imaAktivneFiltere
+                  ? "Nema pronađenih tema za ovaj izbor"
+                  : "Još nema objavljenih tema"
+              }
+              description={
+                imaAktivneFiltere
+                  ? "Trenutno nema tema koje odgovaraju odabranoj kategoriji ili pretrazi. Vrati se na sve teme ili pokreni novu raspravu."
+                  : "Budi prva osoba koja će započeti diskusiju i podijeliti pitanje sa ostalim studentima."
+              }
+              actionLabel={
+                imaAktivneFiltere ? "Prikaži sve teme" : "Započni novu temu"
+              }
+              onAction={
+                imaAktivneFiltere
+                  ? resetFiltereIPretragu
+                  : () => setIsModalOpen(true)
+              }
+            />
           ) : (
             filtriraneTeme.map((tema) => (
               <Link
@@ -543,6 +555,7 @@ export default function ForumPage() {
             }}
           >
             <button
+              type="button"
               onClick={() => setIsModalOpen(false)}
               style={{
                 position: "absolute",

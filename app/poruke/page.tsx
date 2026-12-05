@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
-import Toast from "../components/Toast"; // ISPRAVLJENO
+import Toast from "../components/Toast";
+import EmptyState from "../components/EmptyState";
 
 export default function PorukePage() {
   const supabase = createClient();
@@ -555,16 +556,14 @@ export default function PorukePage() {
 
             <div style={{ overflowY: "auto", flex: 1 }}>
               {sobe.length === 0 ? (
-                <p
-                  style={{
-                    padding: "20px",
-                    color: "var(--text-gray)",
-                    fontSize: "14px",
-                    textAlign: "center",
-                  }}
-                >
-                  Nemate još uvijek nijednu aktivnu komunikaciju.
-                </p>
+                <EmptyState
+                  icon="fa-comments"
+                  title="Još nema poruka"
+                  description="Otvori neki oglas i pošalji prvu poruku vlasniku ili kolegi."
+                  compact
+                  actionLabel="Istraži oglase"
+                  actionHref="/svioglasi"
+                />
               ) : (
                 sobe.map((soba) => {
                   const isSelected = aktivnaSoba === soba.id;
@@ -815,162 +814,186 @@ export default function PorukePage() {
                     gap: "14px",
                   }}
                 >
-                  {poruke.map((poruka) => {
-                    const jeMoja = poruka.posiljalac_id === userId;
-                    const jeUredjivanje = editingPorukaId === poruka.id;
-                    const isMsgMenuOpen = openMessageMenuId === poruka.id;
+                  {poruke.length === 0 ? (
+                    <div
+                      style={{
+                        flex: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <EmptyState
+                        icon="fa-paper-plane"
+                        title="Započnite razgovor"
+                        description={`Pošaljite prvu poruku korisniku ${aktivnaSobaObj?.sagovornikIme || "sagovorniku"}.`}
+                        compact
+                      />
+                    </div>
+                  ) : (
+                    poruke.map((poruka) => {
+                      const jeMoja = poruka.posiljalac_id === userId;
+                      const jeUredjivanje = editingPorukaId === poruka.id;
+                      const isMsgMenuOpen = openMessageMenuId === poruka.id;
 
-                    return (
-                      <div
-                        key={poruka.id}
-                        className="poruka-wrapper"
-                        style={{
-                          alignItems: jeMoja ? "flex-end" : "flex-start",
-                          alignSelf: jeMoja ? "flex-end" : "flex-start",
-                        }}
-                      >
+                      return (
                         <div
+                          key={poruka.id}
+                          className="poruka-wrapper"
                           style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "8px",
-                            flexDirection: jeMoja ? "row" : "row-reverse",
+                            alignItems: jeMoja ? "flex-end" : "flex-start",
+                            alignSelf: jeMoja ? "flex-end" : "flex-start",
                           }}
                         >
-                          {/* TRI TAČKE ZA PORUKU */}
-                          {jeMoja && !jeUredjivanje && (
-                            <div data-chat-menu>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              flexDirection: jeMoja ? "row" : "row-reverse",
+                            }}
+                          >
+                            {/* TRI TAČKE ZA PORUKU */}
+                            {jeMoja && !jeUredjivanje && (
+                              <div data-chat-menu>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenRoomMenuId(null);
+                                    setHeaderMenuOpen(false);
+                                    setOpenMessageMenuId(
+                                      isMsgMenuOpen ? null : poruka.id,
+                                    );
+                                  }}
+                                  className={`dots-trigger ${isMsgMenuOpen ? "active" : ""}`}
+                                  title="Opcije poruke"
+                                  aria-label="Opcije poruke"
+                                >
+                                  <i className="fa-solid fa-ellipsis-vertical"></i>
+                                </button>
+                              </div>
+                            )}
+
+                            {/* BALON PORUKE ILI INLINE UREĐIVANJE */}
+                            <div
+                              style={{
+                                padding: "11px 16px",
+                                borderRadius: "18px",
+                                fontSize: "14px",
+                                lineHeight: "1.45",
+                                background: jeMoja
+                                  ? "var(--primary-orange)"
+                                  : "rgba(255,255,255,0.08)",
+                                border: jeUredjivanje
+                                  ? "1.5px solid #ffd166"
+                                  : "1px solid transparent",
+                                color: "white",
+                                borderBottomLeftRadius: jeMoja ? "18px" : "4px",
+                                borderBottomRightRadius: jeMoja
+                                  ? "4px"
+                                  : "18px",
+                                boxShadow: jeMoja
+                                  ? "0 4px 15px rgba(255, 87, 34, 0.28)"
+                                  : "none",
+                                wordBreak: "break-word",
+                              }}
+                            >
+                              {jeUredjivanje ? (
+                                <div className="inline-editor">
+                                  <input
+                                    type="text"
+                                    value={editTekst}
+                                    autoFocus
+                                    onChange={(e) =>
+                                      setEditTekst(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        handleUrediPoruku(poruka.id);
+                                      } else if (e.key === "Escape") {
+                                        setEditingPorukaId(null);
+                                        setEditTekst("");
+                                      }
+                                    }}
+                                    className="inline-editor-field"
+                                  />
+                                  <div className="inline-editor-footer">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingPorukaId(null);
+                                        setEditTekst("");
+                                      }}
+                                      className="btn-editor-cancel"
+                                    >
+                                      Otkaži
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUrediPoruku(poruka.id)
+                                      }
+                                      className="btn-editor-save"
+                                    >
+                                      <i className="fa-solid fa-check"></i>
+                                      <span>Sačuvaj</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div>{poruka.sadrzaj}</div>
+                                  <span
+                                    style={{
+                                      fontSize: "10px",
+                                      opacity: 0.72,
+                                      marginTop: "4px",
+                                      display: "block",
+                                      textAlign: "right",
+                                    }}
+                                  >
+                                    {new Date(
+                                      poruka.poslano_u,
+                                    ).toLocaleTimeString("bs-BA", {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* PILULASTI MENI SA UREDI / OBRIŠI ISPOD PORUKE */}
+                          {jeMoja && !jeUredjivanje && isMsgMenuOpen && (
+                            <div data-chat-menu className="pill-action-bar">
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setOpenRoomMenuId(null);
-                                  setHeaderMenuOpen(false);
-                                  setOpenMessageMenuId(
-                                    isMsgMenuOpen ? null : poruka.id,
-                                  );
+                                  setOpenMessageMenuId(null);
+                                  setEditingPorukaId(poruka.id);
+                                  setEditTekst(poruka.sadrzaj);
                                 }}
-                                className={`dots-trigger ${isMsgMenuOpen ? "active" : ""}`}
-                                title="Opcije poruke"
-                                aria-label="Opcije poruke"
+                                className="pill-btn"
                               >
-                                <i className="fa-solid fa-ellipsis-vertical"></i>
+                                <i className="fa-solid fa-pen"></i>
+                                <span>Uredi</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleObrisiPoruku(poruka.id)}
+                                className="pill-btn delete"
+                              >
+                                <i className="fa-solid fa-trash"></i>
+                                <span>Obriši</span>
                               </button>
                             </div>
                           )}
-
-                          {/* BALON PORUKE ILI INLINE UREĐIVANJE */}
-                          <div
-                            style={{
-                              padding: "11px 16px",
-                              borderRadius: "18px",
-                              fontSize: "14px",
-                              lineHeight: "1.45",
-                              background: jeMoja
-                                ? "var(--primary-orange)"
-                                : "rgba(255,255,255,0.08)",
-                              border: jeUredjivanje
-                                ? "1.5px solid #ffd166"
-                                : "1px solid transparent",
-                              color: "white",
-                              borderBottomLeftRadius: jeMoja ? "18px" : "4px",
-                              borderBottomRightRadius: jeMoja ? "4px" : "18px",
-                              boxShadow: jeMoja
-                                ? "0 4px 15px rgba(255, 87, 34, 0.28)"
-                                : "none",
-                              wordBreak: "break-word",
-                            }}
-                          >
-                            {jeUredjivanje ? (
-                              <div className="inline-editor">
-                                <input
-                                  type="text"
-                                  value={editTekst}
-                                  autoFocus
-                                  onChange={(e) => setEditTekst(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                      e.preventDefault();
-                                      handleUrediPoruku(poruka.id);
-                                    } else if (e.key === "Escape") {
-                                      setEditingPorukaId(null);
-                                      setEditTekst("");
-                                    }
-                                  }}
-                                  className="inline-editor-field"
-                                />
-                                <div className="inline-editor-footer">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingPorukaId(null);
-                                      setEditTekst("");
-                                    }}
-                                    className="btn-editor-cancel"
-                                  >
-                                    Otkaži
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUrediPoruku(poruka.id)}
-                                    className="btn-editor-save"
-                                  >
-                                    <i className="fa-solid fa-check"></i>
-                                    <span>Sačuvaj</span>
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <div>{poruka.sadrzaj}</div>
-                                <span
-                                  style={{
-                                    fontSize: "10px",
-                                    opacity: 0.72,
-                                    marginTop: "4px",
-                                    display: "block",
-                                    textAlign: "right",
-                                  }}
-                                >
-                                  {new Date(
-                                    poruka.poslano_u,
-                                  ).toLocaleTimeString("bs-BA", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })}
-                                </span>
-                              </>
-                            )}
-                          </div>
                         </div>
-
-                        {/* PILULASTI MENI SA UREDI / OBRIŠI ISPOD PORUKE */}
-                        {jeMoja && !jeUredjivanje && isMsgMenuOpen && (
-                          <div data-chat-menu className="pill-action-bar">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMessageMenuId(null);
-                                setEditingPorukaId(poruka.id);
-                                setEditTekst(poruka.sadrzaj);
-                              }}
-                              className="pill-btn"
-                            >
-                              <i className="fa-solid fa-pen"></i>
-                              <span>Uredi</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleObrisiPoruku(poruka.id)}
-                              className="pill-btn delete"
-                            >
-                              <i className="fa-solid fa-trash"></i>
-                              <span>Obriši</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                   <div ref={chatEndRef} />
                 </div>
 
@@ -1034,12 +1057,15 @@ export default function PorukePage() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "var(--text-gray)",
                   padding: "20px",
-                  textAlign: "center",
                 }}
               >
-                <p>Izaberi razgovor sa lijeve strane.</p>
+                <EmptyState
+                  icon="fa-message"
+                  title="Izaberi razgovor"
+                  description="Odaberi neki razgovor sa lijeve strane da vidiš poruke."
+                  compact
+                />
               </div>
             )}
           </div>

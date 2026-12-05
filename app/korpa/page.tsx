@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
+import EmptyState from "../components/EmptyState";
 
 export default function KorpaPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -223,50 +224,13 @@ export default function KorpaPage() {
             }}
           >
             {korpa.length === 0 ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "50px 20px",
-                  color: "var(--text-gray)",
-                  background: "var(--glass-bg)",
-                  borderRadius: "20px",
-                  border: "1px solid var(--glass-border)",
-                }}
-              >
-                <i
-                  className="fa-solid fa-cart-shopping"
-                  style={{
-                    fontSize: "60px",
-                    color: "var(--primary-orange)",
-                    marginBottom: "20px",
-                  }}
-                ></i>
-                <h3
-                  style={{
-                    fontSize: "20px",
-                    marginBottom: "10px",
-                    color: "white",
-                  }}
-                >
-                  Vaša korpa je prazna
-                </h3>
-                <p>Idite na oglase i pronađite nešto zanimljivo.</p>
-                <Link
-                  href="/"
-                  style={{
-                    display: "inline-block",
-                    marginTop: "20px",
-                    padding: "12px 25px",
-                    background: "var(--primary-orange)",
-                    color: "white",
-                    textDecoration: "none",
-                    borderRadius: "12px",
-                    fontWeight: "600",
-                  }}
-                >
-                  Pregledaj oglase
-                </Link>
-              </div>
+              <EmptyState
+                icon="fa-cart-shopping"
+                title="Vaša korpa je prazna"
+                description="Idite na oglase i pronađite nešto zanimljivo."
+                actionLabel="Pregledaj oglase"
+                actionHref="/"
+              />
             ) : (
               korpa.map((artikal) => (
                 <div

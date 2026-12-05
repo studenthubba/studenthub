@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
-import ListingCard from "../components/ListingCard"; // DODANO
+import ListingCard from "../components/ListingCard";
+import EmptyState from "../components/EmptyState";
 
 const KATEGORIJA_RUTE: Record<
   string,
@@ -170,6 +171,7 @@ export default function SviOglasiPage() {
               }}
             />
             <button
+              type="button"
               style={{
                 background: "var(--primary-orange)",
                 color: "white",
@@ -327,51 +329,24 @@ export default function SviOglasiPage() {
           </div>
 
           {oglasi.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "50px",
-                color: "var(--text-gray)",
-              }}
-            >
-              <i
-                className="fa-solid fa-folder-open"
-                style={{
-                  fontSize: "50px",
-                  marginBottom: "20px",
-                  color: "var(--primary-orange)",
-                }}
-              ></i>
-              <h3 style={{ fontSize: "20px", color: "white" }}>
-                {aktivniFilter === "premium"
-                  ? "Trenutno nema aktivnih premium oglasa."
-                  : "Nema oglasa u ovoj kategoriji."}
-              </h3>
-              <p style={{ marginBottom: trenutnaKategorija ? "20px" : "0" }}>
-                Budi prvi koji će nešto objaviti!
-              </p>
-
-              {trenutnaKategorija && (
-                <Link
-                  href={trenutnaKategorija.href}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    padding: "10px 20px",
-                    borderRadius: "12px",
-                    background: "var(--primary-orange)",
-                    color: "white",
-                    fontSize: "14px",
-                    fontWeight: "600",
-                    textDecoration: "none",
-                  }}
-                >
-                  <span>{trenutnaKategorija.label}</span>
-                  <i className="fa-solid fa-arrow-right"></i>
-                </Link>
-              )}
-            </div>
+            <EmptyState
+              icon={aktivniFilter === "premium" ? "fa-crown" : "fa-folder-open"}
+              accentColor={aktivniFilter === "premium" ? "#FFD700" : "#ff5722"}
+              title={
+                aktivniFilter === "premium"
+                  ? "Trenutno nema aktivnih premium oglasa"
+                  : "Nema oglasa u ovoj kategoriji"
+              }
+              description={
+                aktivniFilter === "premium"
+                  ? "Trenutno nijedan oglas nije označen kao premium. Pregledaj ostale oglase ili istakni svoj oglas."
+                  : "Budi prvi koji će nešto objaviti u ovoj kategoriji ili pogledaj ostale dostupne oglase."
+              }
+              actionLabel={
+                trenutnaKategorija ? trenutnaKategorija.label : "Objavi oglas"
+              }
+              actionHref={trenutnaKategorija ? trenutnaKategorija.href : "/dodaj"}
+            />
           ) : (
             <div
               style={{

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
+import EmptyState from "../components/EmptyState";
 
 // --- TIPOVI ZA VERIFIKACIJU ---
 type StatusVerifikacije =
@@ -44,6 +45,9 @@ const STATUS_META: Record<
   },
 };
 
+const CROP_SIZE = 260;
+const OUTPUT_SIZE = 400;
+
 export default function ProfilPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -66,6 +70,19 @@ export default function ProfilPage() {
   const [fakultetId, setFakultetId] = useState("");
   const [grad, setGrad] = useState("");
   const [slikaUrl, setSlikaUrl] = useState("");
+
+  // --- STANJA ZA CROP I ZUMIRANJE AVATARA ---
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
+  const [cropImageMeta, setCropImageMeta] = useState({
+    width: 1,
+    height: 1,
+    baseScale: 1,
+  });
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 });
 
   // --- STANJA ZA VERIFIKACIJU ---
   const [statusVerifikacije, setStatusVerifikacije] =
@@ -125,19 +142,19 @@ export default function ProfilPage() {
         setGrad(data.grad || "");
         setSlikaUrl(data.slika_url || "");
 
+        const { data: oglasiData } = await supabase
+          .from("oglas")
+          .select("*")
+          .eq("korisnik_id", data.id)
+          .order("datum_objave", { ascending: false });
+        if (oglasiData) setMojiOglasi(oglasiData);
+
         if (data.uloga === "student") {
           const { data: sacuvaniData } = await supabase
             .from("sacuvani_oglasi")
             .select(`id, oglas:oglas_id (id, naslov, cijena, tip, lokacija)`)
             .eq("korisnik_id", data.id);
           if (sacuvaniData) setSacuvani(sacuvaniData);
-        } else if (data.uloga === "firma") {
-          const { data: oglasiData } = await supabase
-            .from("oglas")
-            .select("*")
-            .eq("korisnik_id", data.id)
-            .order("datum_objave", { ascending: false });
-          if (oglasiData) setMojiOglasi(oglasiData);
         }
       }
       setLoading(false);
@@ -146,33 +163,169 @@ export default function ProfilPage() {
     fetchProfil();
   }, [supabase, router]);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const clampOffset = (
+    nextX: number,
+    nextY: number,
+    nextZoom: number,
+    meta = cropImageMeta,
+  ) => {
+    const renderedW = meta.width * meta.baseScale * nextZoom;
+    const renderedH = meta.height * meta.baseScale * nextZoom;
+    const maxOffsetX = Math.max(0, (renderedW - CROP_SIZE) / 2);
+    const maxOffsetY = Math.max(0, (renderedH - CROP_SIZE) / 2);
+
+    return {
+      x: Math.min(maxOffsetX, Math.max(-maxOffsetX, nextX)),
+      y: Math.min(maxOffsetY, Math.max(-maxOffsetY, nextY)),
+    };
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !profil) return;
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      const img = new window.Image();
+      img.onload = () => {
+        const baseScale = Math.max(
+          CROP_SIZE / img.naturalWidth,
+          CROP_SIZE / img.naturalHeight,
+        );
+        setCropImageMeta({
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          baseScale,
+        });
+        setCropImageSrc(result);
+        setZoom(1);
+        setOffset({ x: 0, y: 0 });
+        setCropModalOpen(true);
+      };
+      img.src = result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleZoomChange = (nextZoomValue: number) => {
+    const clampedZoom = Math.min(3, Math.max(1, Number(nextZoomValue.toFixed(2))));
+    setZoom(clampedZoom);
+    setOffset((prev) => clampOffset(prev.x, prev.y, clampedZoom));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      offsetX: offset.x,
+      offsetY: offset.y,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
+    setOffset(
+      clampOffset(
+        dragStartRef.current.offsetX + dx,
+        dragStartRef.current.offsetY + dy,
+        zoom,
+      ),
+    );
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.12 : -0.12;
+    handleZoomChange(zoom + step);
+  };
+
+  const handleSaveCroppedAvatar = async () => {
+    if (!cropImageSrc || !profil) return;
     setUploading(true);
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${profil.id}-${Date.now()}.${fileExt}`;
-    const { error: uploadError } = await supabase.storage
-      .from("avatari")
-      .upload(fileName, file);
-    if (uploadError) {
-      alert("Greška pri uploadu slike: " + uploadError.message);
+
+    try {
+      const img = new window.Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Greška pri učitavanju slike."));
+        img.src = cropImageSrc;
+      });
+
+      const canvas = document.createElement("canvas");
+      canvas.width = OUTPUT_SIZE;
+      canvas.height = OUTPUT_SIZE;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas kontekst nije dostupan.");
+
+      const scaleFactor = OUTPUT_SIZE / CROP_SIZE;
+      const drawW = img.naturalWidth * cropImageMeta.baseScale * zoom * scaleFactor;
+      const drawH = img.naturalHeight * cropImageMeta.baseScale * zoom * scaleFactor;
+      const drawX = (OUTPUT_SIZE - drawW) / 2 + offset.x * scaleFactor;
+      const drawY = (OUTPUT_SIZE - drawH) / 2 + offset.y * scaleFactor;
+
+      ctx.clearRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(OUTPUT_SIZE / 2, OUTPUT_SIZE / 2, OUTPUT_SIZE / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      ctx.restore();
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/png", 0.95),
+      );
+      if (!blob) throw new Error("Nije moguće generisati sliku.");
+
+      const fileName = `${profil.id}-${Date.now()}.png`;
+      const { error: uploadError } = await supabase.storage
+        .from("avatari")
+        .upload(fileName, blob, { contentType: "image/png" });
+
+      if (uploadError) {
+        alert("Greška pri uploadu slike: " + uploadError.message);
+        setUploading(false);
+        return;
+      }
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from("avatari").getPublicUrl(fileName);
+
+      const { error: updateError } = await supabase
+        .from("korisnici")
+        .update({ slika_url: publicUrl })
+        .eq("id", profil.id);
+
+      if (updateError) {
+        alert("Greška pri čuvanju slike: " + updateError.message);
+      } else {
+        setSlikaUrl(publicUrl);
+        setCropModalOpen(false);
+        setCropImageSrc(null);
+        alert("Profilna slika uspješno sačuvana!");
+      }
+    } catch (err) {
+      alert(
+        err instanceof Error ? err.message : "Došlo je do greške pri obradi slike.",
+      );
+    } finally {
       setUploading(false);
-      return;
     }
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from("avatari").getPublicUrl(fileName);
-    const { error: updateError } = await supabase
-      .from("korisnici")
-      .update({ slika_url: publicUrl })
-      .eq("id", profil.id);
-    if (updateError) alert("Greška pri čuvanju slike: " + updateError.message);
-    else {
-      setSlikaUrl(publicUrl);
-      alert("Profilna slika uspješno promijenjena!");
-    }
-    setUploading(false);
   };
 
   const handleSacuvaj = async (e: React.FormEvent) => {
@@ -287,6 +440,9 @@ export default function ProfilPage() {
     0,
   );
 
+  const renderedCropW = cropImageMeta.width * cropImageMeta.baseScale * zoom;
+  const renderedCropH = cropImageMeta.height * cropImageMeta.baseScale * zoom;
+
   return (
     <>
       <div className="background-shapes">
@@ -374,7 +530,7 @@ export default function ProfilPage() {
             <input
               type="file"
               ref={fileInputRef}
-              onChange={handleImageUpload}
+              onChange={handleFileSelect}
               accept="image/*"
               style={{ display: "none" }}
             />
@@ -459,6 +615,7 @@ export default function ProfilPage() {
                 {(statusVerifikacije === "nije_verificiran" ||
                   statusVerifikacije === "odbijeno") && (
                   <button
+                    type="button"
                     onClick={() => setModalVerifikacijaOpen(true)}
                     style={{
                       background: "var(--primary-orange)",
@@ -488,299 +645,263 @@ export default function ProfilPage() {
             </div>
           )}
 
-          {/* DASHBOARD ZA FIRME */}
-          {jeFirma && (
-            <div
+          {/* DASHBOARD OBJAVLJENIH OGLASA */}
+          <div
+            style={{
+              background: "rgba(255,255,255,0.04)",
+              borderRadius: "20px",
+              padding: "20px",
+              border: "1px solid rgba(255,255,255,0.1)",
+            }}
+          >
+            <h3
               style={{
-                background: "rgba(255,255,255,0.04)",
-                borderRadius: "20px",
-                padding: "20px",
-                border: "1px solid rgba(255,255,255,0.1)",
+                fontSize: "16px",
+                color: "#FF5722",
+                marginBottom: "15px",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                borderBottom: "1px solid rgba(255,255,255,0.1)",
+                paddingBottom: "10px",
               }}
             >
-              <h3
-                style={{
-                  fontSize: "16px",
-                  color: "#FF5722",
-                  marginBottom: "15px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  borderBottom: "1px solid rgba(255,255,255,0.1)",
-                  paddingBottom: "10px",
-                }}
-              >
-                <i className="fa-solid fa-chart-line"></i> Dashboard firme
-              </h3>
+              <i className="fa-solid fa-chart-line"></i>{" "}
+              {jeFirma ? "Dashboard firme" : "Dashboard oglasa"}
+            </h3>
 
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                gap: "15px",
+                marginBottom: "20px",
+              }}
+            >
               <div
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                  gap: "15px",
-                  marginBottom: "20px",
+                  background: "rgba(255,87,34,0.1)",
+                  border: "1px solid rgba(255,87,34,0.2)",
+                  borderRadius: "12px",
+                  padding: "15px",
+                  textAlign: "center",
                 }}
               >
-                <div
+                <h4
                   style={{
-                    background: "rgba(255,87,34,0.1)",
-                    border: "1px solid rgba(255,87,34,0.2)",
-                    borderRadius: "12px",
-                    padding: "15px",
-                    textAlign: "center",
+                    fontSize: "24px",
+                    color: "var(--primary-orange)",
+                    margin: "0 0 5px 0",
                   }}
                 >
-                  <h4
-                    style={{
-                      fontSize: "24px",
-                      color: "var(--primary-orange)",
-                      margin: "0 0 5px 0",
-                    }}
-                  >
-                    {ukupnoOglasa}
-                  </h4>
-                  <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
-                    Ukupno oglasa
-                  </p>
-                </div>
-                <div
-                  style={{
-                    background: "rgba(46,204,113,0.1)",
-                    border: "1px solid rgba(46,204,113,0.2)",
-                    borderRadius: "12px",
-                    padding: "15px",
-                    textAlign: "center",
-                  }}
-                >
-                  <h4
-                    style={{
-                      fontSize: "24px",
-                      color: "#2ECC71",
-                      margin: "0 0 5px 0",
-                    }}
-                  >
-                    {aktivniOglasi}
-                  </h4>
-                  <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
-                    Aktivni oglasi
-                  </p>
-                </div>
-                <div
-                  style={{
-                    background: "rgba(37,117,252,0.1)",
-                    border: "1px solid rgba(37,117,252,0.2)",
-                    borderRadius: "12px",
-                    padding: "15px",
-                    textAlign: "center",
-                  }}
-                >
-                  <h4
-                    style={{
-                      fontSize: "24px",
-                      color: "#2575fc",
-                      margin: "0 0 5px 0",
-                    }}
-                  >
-                    {ukupnoPregleda}
-                  </h4>
-                  <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
-                    Ukupno pregleda
-                  </p>
-                </div>
+                  {ukupnoOglasa}
+                </h4>
+                <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
+                  Ukupno oglasa
+                </p>
               </div>
-
-              <h4
+              <div
                 style={{
-                  fontSize: "14px",
-                  color: "white",
-                  marginBottom: "10px",
+                  background: "rgba(46,204,113,0.1)",
+                  border: "1px solid rgba(46,204,113,0.2)",
+                  borderRadius: "12px",
+                  padding: "15px",
+                  textAlign: "center",
                 }}
               >
-                Vaši oglasi
-              </h4>
+                <h4
+                  style={{
+                    fontSize: "24px",
+                    color: "#2ECC71",
+                    margin: "0 0 5px 0",
+                  }}
+                >
+                  {aktivniOglasi}
+                </h4>
+                <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
+                  Aktivni oglasi
+                </p>
+              </div>
+              <div
+                style={{
+                  background: "rgba(37,117,252,0.1)",
+                  border: "1px solid rgba(37,117,252,0.2)",
+                  borderRadius: "12px",
+                  padding: "15px",
+                  textAlign: "center",
+                }}
+              >
+                <h4
+                  style={{
+                    fontSize: "24px",
+                    color: "#2575fc",
+                    margin: "0 0 5px 0",
+                  }}
+                >
+                  {ukupnoPregleda}
+                </h4>
+                <p style={{ fontSize: "12px", color: "#B0B0C0", margin: 0 }}>
+                  Ukupno pregleda
+                </p>
+              </div>
+            </div>
 
-              {mojiOglasi.length === 0 ? (
-                <div
-                  style={{
-                    textAlign: "center",
-                    padding: "30px",
-                    background: "rgba(255,255,255,0.02)",
-                    borderRadius: "12px",
-                  }}
-                >
-                  <i
-                    className="fa-solid fa-folder-open"
+            <h4
+              style={{
+                fontSize: "14px",
+                color: "white",
+                marginBottom: "10px",
+              }}
+            >
+              {jeFirma ? "Vaši oglasi" : "Moji objavljeni oglasi"}
+            </h4>
+
+            {mojiOglasi.length === 0 ? (
+              <EmptyState
+                icon="fa-folder-open"
+                title="Još uvijek nemate objavljenih oglasa"
+                description="Objavi prvi oglas i prati aktivnost i broj pregleda na jednom mjestu."
+                compact
+                actionLabel="Objavi prvi oglas"
+                actionHref="/dodaj"
+              />
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
+                {mojiOglasi.map((oglas) => (
+                  <div
+                    key={oglas.id}
                     style={{
-                      fontSize: "30px",
-                      color: "var(--text-gray)",
-                      marginBottom: "10px",
-                    }}
-                  ></i>
-                  <p
-                    style={{
-                      color: "var(--text-gray)",
-                      fontSize: "14px",
-                      margin: 0,
-                    }}
-                  >
-                    Još uvijek nemate objavljenih oglasa.
-                  </p>
-                  <Link
-                    href="/dodaj"
-                    style={{
-                      display: "inline-block",
-                      marginTop: "15px",
-                      background: "var(--primary-orange)",
-                      color: "white",
-                      padding: "10px 20px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      background: "rgba(255,255,255,0.03)",
+                      padding: "15px",
                       borderRadius: "10px",
-                      textDecoration: "none",
-                      fontSize: "14px",
-                      fontWeight: "600",
+                      border: "1px solid rgba(255,255,255,0.05)",
+                      flexWrap: "wrap",
+                      gap: "10px",
                     }}
                   >
-                    <i className="fa-solid fa-plus"></i> Objavi prvi oglas
-                  </Link>
-                </div>
-              ) : (
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
-                  }}
-                >
-                  {mojiOglasi.map((oglas) => (
-                    <div
-                      key={oglas.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        background: "rgba(255,255,255,0.03)",
-                        padding: "15px",
-                        borderRadius: "10px",
-                        border: "1px solid rgba(255,255,255,0.05)",
-                        flexWrap: "wrap",
-                        gap: "10px",
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: "200px" }}>
-                        <h4
-                          style={{
-                            fontSize: "15px",
-                            marginBottom: "4px",
-                            color: "white",
-                          }}
-                        >
-                          {oglas.naslov}
-                        </h4>
-                        <p
-                          style={{
-                            fontSize: "12px",
-                            color: "#B0B0C0",
-                            margin: 0,
-                          }}
-                        >
-                          <i
-                            className="fa-solid fa-location-dot"
-                            style={{ marginRight: 4 }}
-                          ></i>
-                          {oglas.grad || oglas.lokacija || "Nepoznato"} •
-                          <span style={{ marginLeft: 5 }}>
-                            {oglas.broj_pregleda || 0} pregleda
-                          </span>{" "}
-                          •
-                          <span
-                            style={{
-                              marginLeft: 5,
-                              color:
-                                oglas.status === "aktivan"
-                                  ? "#2ECC71"
-                                  : "#FF3B30",
-                            }}
-                          >
-                            {oglas.status === "aktivan"
-                              ? "Aktivan"
-                              : "Neaktivan"}
-                          </span>
-                        </p>
-                      </div>
-                      <div
+                    <div style={{ flex: 1, minWidth: "200px" }}>
+                      <h4
                         style={{
-                          display: "flex",
-                          gap: "10px",
-                          alignItems: "center",
+                          fontSize: "15px",
+                          marginBottom: "4px",
+                          color: "white",
                         }}
                       >
+                        {oglas.naslov}
+                      </h4>
+                      <p
+                        style={{
+                          fontSize: "12px",
+                          color: "#B0B0C0",
+                          margin: 0,
+                        }}
+                      >
+                        <i
+                          className="fa-solid fa-location-dot"
+                          style={{ marginRight: 4 }}
+                        ></i>
+                        {oglas.grad || oglas.lokacija || "Nepoznato"} •
+                        <span style={{ marginLeft: 5 }}>
+                          {oglas.broj_pregleda || 0} pregleda
+                        </span>{" "}
+                        •
                         <span
                           style={{
-                            background: "rgba(255,255,255,0.05)",
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            fontSize: "13px",
-                            fontWeight: "600",
-                            color: "var(--primary-orange)",
+                            marginLeft: 5,
+                            color:
+                              oglas.status === "aktivan"
+                                ? "#2ECC71"
+                                : "#FF3B30",
                           }}
                         >
-                          {oglas.cijena ? `${oglas.cijena} KM` : "Dogovor"}
+                          {oglas.status === "aktivan" ? "Aktivan" : "Neaktivan"}
                         </span>
-                        <Link
-                          href={`/oglas/${oglas.id}`}
-                          style={{
-                            background: "rgba(255,255,255,0.1)",
-                            color: "white",
-                            border: "none",
-                            padding: "8px 12px",
-                            borderRadius: "8px",
-                            cursor: "pointer",
-                            textDecoration: "none",
-                            fontSize: "12px",
-                            display: "flex",
-                            alignItems: "center",
-                          }}
-                          title="Pogledaj oglas"
-                        >
-                          <i className="fa-solid fa-eye"></i>
-                        </Link>
-                        <button
-                          onClick={async () => {
-                            if (
-                              confirm(
-                                "Da li ste sigurni da želite obrisati ovaj oglas?",
-                              )
-                            ) {
-                              await supabase
-                                .from("oglas")
-                                .delete()
-                                .eq("id", oglas.id);
-                              setMojiOglasi(
-                                mojiOglasi.filter((o) => o.id !== oglas.id),
-                              );
-                            }
-                          }}
-                          style={{
-                            background: "rgba(255,59,48,0.15)",
-                            color: "#FF3B30",
-                            border: "none",
-                            padding: "8px 12px",
-                            borderRadius: "8px",
-                            cursor: "pointer",
-                            fontSize: "12px",
-                            display: "flex",
-                            alignItems: "center",
-                          }}
-                          title="Obriši oglas"
-                        >
-                          <i className="fa-solid fa-trash"></i>
-                        </button>
-                      </div>
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "10px",
+                        alignItems: "center",
+                      }}
+                    >
+                      <span
+                        style={{
+                          background: "rgba(255,255,255,0.05)",
+                          padding: "6px 12px",
+                          borderRadius: "8px",
+                          fontSize: "13px",
+                          fontWeight: "600",
+                          color: "var(--primary-orange)",
+                        }}
+                      >
+                        {oglas.cijena ? `${oglas.cijena} KM` : "Dogovor"}
+                      </span>
+                      <Link
+                        href={`/oglas/${oglas.id}`}
+                        style={{
+                          background: "rgba(255,255,255,0.1)",
+                          color: "white",
+                          border: "none",
+                          padding: "8px 12px",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                          textDecoration: "none",
+                          fontSize: "12px",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                        title="Pogledaj oglas"
+                      >
+                        <i className="fa-solid fa-eye"></i>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (
+                            confirm(
+                              "Da li ste sigurni da želite obrisati ovaj oglas?",
+                            )
+                          ) {
+                            await supabase
+                              .from("oglas")
+                              .delete()
+                              .eq("id", oglas.id);
+                            setMojiOglasi(
+                              mojiOglasi.filter((o) => o.id !== oglas.id),
+                            );
+                          }
+                        }}
+                        style={{
+                          background: "rgba(255,59,48,0.15)",
+                          color: "#FF3B30",
+                          border: "none",
+                          padding: "8px 12px",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                        title="Obriši oglas"
+                      >
+                        <i className="fa-solid fa-trash"></i>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* FORMA ZA LIČNE PODATKE */}
           <form
@@ -1057,9 +1178,14 @@ export default function ProfilPage() {
               </h3>
 
               {sacuvani.length === 0 ? (
-                <p style={{ color: "#B0B0C0", fontSize: "14px" }}>
-                  Još uvijek nemate sačuvanih oglasa.
-                </p>
+                <EmptyState
+                  icon="fa-heart"
+                  title="Još uvijek nemate sačuvanih oglasa"
+                  description="Sačuvaj oglase koji ti se sviđaju kako bi ih lako pronašla kasnije."
+                  compact
+                  actionLabel="Pregledaj oglase"
+                  actionHref="/svioglasi"
+                />
               ) : (
                 <div
                   style={{
@@ -1097,6 +1223,7 @@ export default function ProfilPage() {
                         </p>
                       </Link>
                       <button
+                        type="button"
                         onClick={() => handleUkloniSacuvani(item.id)}
                         style={{
                           background: "transparent",
@@ -1117,6 +1244,7 @@ export default function ProfilPage() {
           )}
 
           <button
+            type="button"
             onClick={handleLogout}
             style={{
               width: "100%",
@@ -1134,6 +1262,251 @@ export default function ProfilPage() {
           </button>
         </div>
       </main>
+
+      {/* MODAL ZA CROP I ZUMIRANJE SLIKE PROFILA */}
+      {cropModalOpen && cropImageSrc && (
+        <div
+          onClick={() => !uploading && setCropModalOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.78)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 110,
+            padding: 20,
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#141428",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 20,
+              padding: 24,
+              width: "100%",
+              maxWidth: 420,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 16,
+              boxShadow: "0 20px 60px rgba(0,0,0,0.55)",
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <h3
+                style={{
+                  fontSize: 18,
+                  color: "#FF5722",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  margin: 0,
+                }}
+              >
+                <i className="fa-solid fa-crop"></i> Uredi profilnu sliku
+              </h3>
+              <button
+                type="button"
+                onClick={() => !uploading && setCropModalOpen(false)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#B0B0C0",
+                  fontSize: 20,
+                  cursor: "pointer",
+                }}
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            <p style={{ fontSize: 12, color: "#B0B0C0", margin: 0, textAlign: "center" }}>
+              Prevuci sliku unutar kruga i prilagodi zum.
+            </p>
+
+            {/* KRUŽNI CROP OKVIR */}
+            <div
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onWheel={handleWheelZoom}
+              style={{
+                width: CROP_SIZE,
+                height: CROP_SIZE,
+                borderRadius: "50%",
+                position: "relative",
+                overflow: "hidden",
+                border: "3px solid #FF5722",
+                boxShadow: "0 0 0 6px rgba(255, 87, 34, 0.16)",
+                cursor: isDragging ? "grabbing" : "grab",
+                touchAction: "none",
+                userSelect: "none",
+                background: "#0a0a16",
+              }}
+            >
+              <img
+                src={cropImageSrc}
+                alt="Pregled za crop"
+                draggable={false}
+                style={{
+                  position: "absolute",
+                  left: "50%",
+                  top: "50%",
+                  width: renderedCropW,
+                  height: renderedCropH,
+                  maxWidth: "none",
+                  transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
+                  pointerEvents: "none",
+                }}
+              />
+            </div>
+
+            {/* KONTROLE ZUMA */}
+            <div
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleZoomChange(zoom - 0.2)}
+                style={{
+                  background: "rgba(255,255,255,0.08)",
+                  color: "white",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  width: 34,
+                  height: 34,
+                  borderRadius: 8,
+                  cursor: "pointer",
+                }}
+                title="Umanji"
+              >
+                <i className="fa-solid fa-minus"></i>
+              </button>
+
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={zoom}
+                onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+                style={{
+                  flex: 1,
+                  accentColor: "#FF5722",
+                  cursor: "pointer",
+                }}
+              />
+
+              <button
+                type="button"
+                onClick={() => handleZoomChange(zoom + 0.2)}
+                style={{
+                  background: "rgba(255,255,255,0.08)",
+                  color: "white",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  width: 34,
+                  height: 34,
+                  borderRadius: 8,
+                  cursor: "pointer",
+                }}
+                title="Zumiraj"
+              >
+                <i className="fa-solid fa-plus"></i>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setZoom(1);
+                  setOffset({ x: 0, y: 0 });
+                }}
+                style={{
+                  background: "rgba(255,255,255,0.08)",
+                  color: "#B0B0C0",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  padding: "0 10px",
+                  height: 34,
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Reset
+              </button>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, width: "100%", marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setCropModalOpen(false)}
+                disabled={uploading}
+                style={{
+                  flex: 1,
+                  background: "transparent",
+                  color: "#B0B0C0",
+                  border: "1px solid rgba(255,255,255,0.15)",
+                  padding: 12,
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  cursor: uploading ? "not-allowed" : "pointer",
+                }}
+              >
+                Otkaži
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCroppedAvatar}
+                disabled={uploading}
+                style={{
+                  flex: 2,
+                  background: "var(--primary-orange)",
+                  color: "white",
+                  border: "none",
+                  padding: 12,
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  cursor: uploading ? "not-allowed" : "pointer",
+                  opacity: uploading ? 0.7 : 1,
+                  boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)",
+                }}
+              >
+                {uploading ? (
+                  <>
+                    <i
+                      className="fa-solid fa-spinner fa-spin"
+                      style={{ marginRight: 8 }}
+                    ></i>{" "}
+                    Čuvam...
+                  </>
+                ) : (
+                  <>
+                    <i
+                      className="fa-solid fa-check"
+                      style={{ marginRight: 8 }}
+                    ></i>{" "}
+                    Sačuvaj sliku
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL ZA VERIFIKACIJU */}
       {modalVerifikacijaOpen && (

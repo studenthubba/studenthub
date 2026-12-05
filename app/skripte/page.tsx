@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
+import EmptyState from "../components/EmptyState";
 
 export default function SkriptePage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,11 +62,13 @@ export default function SkriptePage() {
           </div>
 
           {oglasi.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "50px", color: "var(--text-gray)" }}>
-              <i className="fa-solid fa-folder-open" style={{ fontSize: "50px", marginBottom: "20px", color: "var(--primary-orange)" }}></i>
-              <h3 style={{ fontSize: "20px", color: "white" }}>Nema dostupnih skripti.</h3>
-              <p>Budi prvi koji će objaviti skriptu!</p>
-            </div>
+            <EmptyState
+              icon="fa-folder-open"
+              title="Nema dostupnih skripti."
+              description="Budi prvi koji će objaviti skriptu!"
+              actionLabel="Objavi skriptu"
+              actionHref="/dodaj"
+            />
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "25px" }}>
               {oglasi.map((oglas) => (

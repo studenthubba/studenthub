@@ -12,6 +12,7 @@ import {
   pretplatiSeNaNoveNotifikacije,
   type Notifikacija,
 } from "../lib/notifikacije";
+import EmptyState from "./components/EmptyState";
 
 type UserRole = "student" | "firma" | "admin";
 
@@ -540,26 +541,6 @@ export default function Header() {
           flex-shrink: 0;
         }
 
-        .notif-empty {
-          padding: 34px 20px;
-          text-align: center;
-          color: #b0b0c0;
-        }
-
-        .notif-empty-icon {
-          width: 44px;
-          height: 44px;
-          margin: 0 auto 10px;
-          border-radius: 14px;
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: rgba(176, 176, 192, 0.75);
-          font-size: 17px;
-        }
-
         .notif-footer {
           padding: 10px 16px;
           border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -769,24 +750,11 @@ export default function Header() {
 
                       <div className="notif-list">
                         {notifikacije.length === 0 ? (
-                          <div className="notif-empty">
-                            <div className="notif-empty-icon">
-                              <i className="fa-regular fa-bell-slash"></i>
-                            </div>
-                            <p
-                              style={{
-                                margin: "0 0 3px 0",
-                                fontSize: "13px",
-                                fontWeight: 600,
-                                color: "#ffffff",
-                              }}
-                            >
-                              Nema novih notifikacija
-                            </p>
-                            <p style={{ margin: 0, fontSize: "12px" }}>
-                              Ovdje će se pojaviti poruke, objave i ažuriranja.
-                            </p>
-                          </div>
+                          <EmptyState
+                            icon="fa-bell-slash"
+                            title="Nema novih notifikacija"
+                            description="Ovdje će se pojaviti poruke, objave i ažuriranja."
+                          />
                         ) : (
                           notifikacije.map((n) => {
                             const ikonaMeta = getIkonica(n.naslov);

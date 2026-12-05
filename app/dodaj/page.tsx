@@ -110,7 +110,6 @@ Sati rada dnevno: ${satiDnevno}h
     let tipOglasaDB = "stan";
     if (tipOglasa === "poslovi") tipOglasaDB = "posao";
     if (tipOglasa === "skripte") tipOglasaDB = "skripta";
-    if (tipOglasa === "cimeri") tipOglasaDB = "stan";
 
     const { data: noviOglas, error } = await supabase
       .from("oglas")
@@ -280,15 +279,14 @@ Sati rada dnevno: ${satiDnevno}h
                 <option value="" disabled>
                   Izaberi kategoriju...
                 </option>
-               {jeFirma ? (
-  <option value="poslovi">Posao / Praksa</option>
-) : (
-  <>
-    <option value="stanovi">Stan</option>
-    <option value="skripte">Skripta / Materijal</option>
-    <option value="cimeri">Cimer</option>
-  </>
-)}
+                {jeFirma ? (
+                  <option value="poslovi">Posao / Praksa</option>
+                ) : (
+                  <>
+                    <option value="stanovi">Stan</option>
+                    <option value="skripte">Skripta / Materijal</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -624,7 +622,7 @@ Sati rada dnevno: ${satiDnevno}h
               </>
             )}
 
-            {(tipOglasa === "stanovi" || tipOglasa === "cimeri") && (
+            {tipOglasa === "stanovi" && (
               <div
                 style={{
                   display: "flex",
