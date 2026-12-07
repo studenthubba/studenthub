@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
@@ -8,6 +9,8 @@ import Header from "../Header";
 import EmptyState from "../components/EmptyState";
 
 export default function CimeriPage() {
+  const router = useRouter();
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [cards, setCards] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -18,6 +21,15 @@ export default function CimeriPage() {
   const [mySlikaUrl, setMySlikaUrl] = useState<string | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [deletingProfile, setDeletingProfile] = useState(false);
+
+  // Match obavještenje i automatsko preusmjeravanje na chat
+  const [matchedUser, setMatchedUser] = useState<{
+    korisnikId: number;
+    ime: string;
+    slika: string;
+    grad: string;
+  } | null>(null);
+  const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Osnovna polja
   const [budzet, setBudzet] = useState("");
@@ -59,6 +71,26 @@ export default function CimeriPage() {
 
   const supabase = createClient();
 
+  const clearChatTimer = useCallback(() => {
+    if (chatTimerRef.current) {
+      clearTimeout(chatTimerRef.current);
+      chatTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearChatTimer();
+  }, [clearChatTimer]);
+
+  const openMatchChat = useCallback(
+    (targetUserId: number) => {
+      clearChatTimer();
+      setMatchedUser(null);
+      router.push(`/poruke?userId=${targetUserId}`);
+    },
+    [clearChatTimer, router],
+  );
+
   const resetFilters = () => {
     setFilterBudzet("");
     setFilterLokacija("");
@@ -68,6 +100,15 @@ export default function CimeriPage() {
     setFilterZabave(false);
     setCurrentIndex(0);
   };
+
+  const hasActiveFilters = Boolean(
+    filterBudzet ||
+      filterLokacija ||
+      filterPusac ||
+      filterLjubimci ||
+      filterMirITisina ||
+      filterZabave,
+  );
 
   const loadCimeriData = useCallback(async () => {
     setLoading(true);
@@ -396,6 +437,28 @@ export default function CimeriPage() {
 
       if (swipeError) {
         console.error("Greška pri upisu u swipe_odluke:", swipeError.message);
+      } else if (direction === "right") {
+        const { data: uzajamniLajk, error: matchError } = await supabase
+          .from("swipe_odluke")
+          .select("id")
+          .eq("korisnik_id", trenutnaKartica.korisnikId)
+          .eq("oglas_id", userId)
+          .eq("odluka", "lajk")
+          .maybeSingle();
+
+        if (!matchError && uzajamniLajk) {
+          setMatchedUser({
+            korisnikId: trenutnaKartica.korisnikId,
+            ime: trenutnaKartica.ime,
+            slika: trenutnaKartica.slika,
+            grad: trenutnaKartica.grad,
+          });
+
+          clearChatTimer();
+          chatTimerRef.current = setTimeout(() => {
+            openMatchChat(trenutnaKartica.korisnikId);
+          }, 2000);
+        }
       }
     }
 
@@ -1365,11 +1428,49 @@ export default function CimeriPage() {
 
                 <div className="card-stack-container">
                   {currentIndex >= cards.length ? (
-                    <EmptyState
-                      icon="fa-face-smile-wink"
-                      title="Nema više profila!"
-                      description="Trenutno nema studenata koji traže cimera."
-                    />
+                    <div
+                      style={{
+                        width: "100%",
+                        maxWidth: "460px",
+                        margin: "0 auto",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: "14px",
+                      }}
+                    >
+                      <EmptyState
+                        icon="fa-face-smile-wink"
+                        title={
+                          hasActiveFilters
+                            ? "Nema profila za odabrane filtere"
+                            : "Nema više profila!"
+                        }
+                        description={
+                          hasActiveFilters
+                            ? "Pokušaj proširiti budžet ili ukloniti neke filtere da vidiš više studenata."
+                            : "Trenutno nema studenata koji traže cimera."
+                        }
+                      />
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          style={{
+                            padding: "10px 20px",
+                            borderRadius: "12px",
+                            border: "1px solid var(--primary-orange)",
+                            background: "rgba(255, 87, 34, 0.16)",
+                            color: "white",
+                            fontWeight: 600,
+                            fontSize: "14px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Poništi filtere
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     cards.map((card, index) => {
                       const isActive = index === currentIndex;
@@ -1481,6 +1582,184 @@ export default function CimeriPage() {
               </div>
             )}
           </>
+        )}
+
+        {matchedUser && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 1000,
+              background: "rgba(10, 10, 22, 0.82)",
+              backdropFilter: "blur(14px)",
+              WebkitBackdropFilter: "blur(14px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "20px",
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: "420px",
+                background: "var(--glass-bg)",
+                border: "1px solid rgba(255, 87, 34, 0.45)",
+                borderRadius: "24px",
+                padding: "30px 24px",
+                textAlign: "center",
+                color: "white",
+                boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
+              }}
+            >
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "52px",
+                  height: "52px",
+                  borderRadius: "50%",
+                  background: "rgba(255, 87, 34, 0.18)",
+                  border: "1px solid var(--primary-orange)",
+                  color: "var(--primary-orange)",
+                  fontSize: "22px",
+                  marginBottom: "16px",
+                }}
+              >
+                <i className="fa-solid fa-heart"></i>
+              </div>
+
+              <h3
+                style={{ fontSize: "24px", margin: "0 0 8px 0", fontWeight: 700 }}
+              >
+                Spojili ste se!
+              </h3>
+              <p
+                style={{
+                  color: "var(--text-gray)",
+                  fontSize: "14px",
+                  margin: "0 0 22px 0",
+                }}
+              >
+                Ti i <strong style={{ color: "white" }}>{matchedUser.ime}</strong>{" "}
+                ste se međusobno lajkovali. Otvaram chat...
+              </p>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  gap: "14px",
+                  marginBottom: "22px",
+                }}
+              >
+                <div
+                  style={{
+                    width: "76px",
+                    height: "76px",
+                    borderRadius: "50%",
+                    overflow: "hidden",
+                    border: "2px solid var(--primary-orange)",
+                    position: "relative",
+                    background: "rgba(255,255,255,0.08)",
+                  }}
+                >
+                  <Image
+                    src={
+                      mySlikaUrl ||
+                      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80"
+                    }
+                    alt="Tvoj profil"
+                    fill
+                    style={{ objectFit: "cover" }}
+                    sizes="76px"
+                  />
+                </div>
+
+                <i
+                  className="fa-solid fa-bolt"
+                  style={{ color: "var(--primary-orange)", fontSize: "18px" }}
+                ></i>
+
+                <div
+                  style={{
+                    width: "76px",
+                    height: "76px",
+                    borderRadius: "50%",
+                    overflow: "hidden",
+                    border: "2px solid var(--primary-orange)",
+                    position: "relative",
+                  }}
+                >
+                  <Image
+                    src={matchedUser.slika}
+                    alt={matchedUser.ime}
+                    fill
+                    style={{ objectFit: "cover" }}
+                    sizes="76px"
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  color: "var(--primary-orange)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  marginBottom: "20px",
+                }}
+              >
+                <i className="fa-solid fa-spinner fa-spin"></i>
+                <span>Otvaram chat...</span>
+              </div>
+
+              <div style={{ display: "flex", gap: "10px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearChatTimer();
+                    setMatchedUser(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: "11px 14px",
+                    borderRadius: "12px",
+                    border: "1px solid var(--glass-border)",
+                    background: "transparent",
+                    color: "var(--text-gray)",
+                    fontWeight: 600,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Nastavi dalje
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openMatchChat(matchedUser.korisnikId)}
+                  style={{
+                    flex: 1.3,
+                    padding: "11px 14px",
+                    borderRadius: "12px",
+                    border: "none",
+                    background: "var(--primary-orange)",
+                    color: "white",
+                    fontWeight: 600,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Otvori chat odmah
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </main>
     </>
