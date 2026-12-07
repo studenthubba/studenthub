@@ -37,6 +37,82 @@ export async function kreirajChatSobu(
 }
 
 /**
+ * Kreira ili vraća postojeću chat sobu za match cimera
+ * između trenutnog prijavljenog korisnika i sagovornika.
+ */
+export async function kreirajCimerChatSobu(
+  sagovornikId: number,
+): Promise<{ sobaId: number | null; error: string | null }> {
+  const supabase = createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      sobaId: null,
+      error: authError?.message || "Korisnik nije prijavljen.",
+    };
+  }
+
+  const { data: trenutniKorisnik, error: korisnikError } = await supabase
+    .from("korisnici")
+    .select("id")
+    .eq("auth_user_id", user.id)
+    .single();
+
+  if (korisnikError || !trenutniKorisnik) {
+    return {
+      sobaId: null,
+      error: korisnikError?.message || "Profil korisnika nije pronađen.",
+    };
+  }
+
+  const mojId = trenutniKorisnik.id;
+
+  const { data: postojeceSobe, error: pretragaError } = await supabase
+    .from("chat_sobe")
+    .select("id, korisnik_id, sagovornik_id, oglas_id")
+    .is("oglas_id", null)
+    .or(
+      `and(korisnik_id.eq.${mojId},sagovornik_id.eq.${sagovornikId}),and(korisnik_id.eq.${sagovornikId},sagovornik_id.eq.${mojId})`,
+    )
+    .limit(1);
+
+  if (!pretragaError && postojeceSobe && postojeceSobe.length > 0) {
+    return { sobaId: postojeceSobe[0].id as number, error: null };
+  }
+
+  const { data: novaSoba, error: insertError } = await supabase
+    .from("chat_sobe")
+    .insert({
+      oglas_id: null,
+      korisnik_id: mojId,
+      sagovornik_id: sagovornikId,
+    })
+    .select("id")
+    .single();
+
+  if (!insertError && novaSoba?.id) {
+    return { sobaId: novaSoba.id as number, error: null };
+  }
+
+  const rpcFallback = await kreirajChatSobu(0, sagovornikId);
+  if (rpcFallback.sobaId) {
+    return rpcFallback;
+  }
+
+  return {
+    sobaId: null,
+    error:
+      insertError?.message ||
+      rpcFallback.error ||
+      "Greška pri kreiranju chat sobe.",
+  };
+}
+
+/**
  * Šalje poruku u sobu. Vraća grešku ako nije uspjelo.
  */
 export async function posaljiPoruku(

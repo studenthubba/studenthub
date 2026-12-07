@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
+import { kreirajCimerChatSobu } from "../../lib/chat";
 import Header from "../Header";
 import EmptyState from "../components/EmptyState";
 
@@ -25,6 +26,7 @@ export default function CimeriPage() {
   // Match obavještenje i automatsko preusmjeravanje na chat
   const [matchedUser, setMatchedUser] = useState<{
     korisnikId: number;
+    sobaId: number | null;
     ime: string;
     slika: string;
     grad: string;
@@ -83,10 +85,14 @@ export default function CimeriPage() {
   }, [clearChatTimer]);
 
   const openMatchChat = useCallback(
-    (targetUserId: number) => {
+    (targetUserId: number, sobaId?: number | null) => {
       clearChatTimer();
       setMatchedUser(null);
-      router.push(`/poruke?userId=${targetUserId}`);
+      if (sobaId) {
+        router.push(`/poruke?soba=${sobaId}`);
+      } else {
+        router.push(`/poruke?userId=${targetUserId}`);
+      }
     },
     [clearChatTimer, router],
   );
@@ -103,11 +109,11 @@ export default function CimeriPage() {
 
   const hasActiveFilters = Boolean(
     filterBudzet ||
-      filterLokacija ||
-      filterPusac ||
-      filterLjubimci ||
-      filterMirITisina ||
-      filterZabave,
+    filterLokacija ||
+    filterPusac ||
+    filterLjubimci ||
+    filterMirITisina ||
+    filterZabave,
   );
 
   const loadCimeriData = useCallback(async () => {
@@ -447,8 +453,20 @@ export default function CimeriPage() {
           .maybeSingle();
 
         if (!matchError && uzajamniLajk) {
+          const { sobaId, error: sobaError } = await kreirajCimerChatSobu(
+            trenutnaKartica.korisnikId,
+          );
+
+          if (sobaError) {
+            console.error(
+              "Greška pri kreiranju chat sobe za match:",
+              sobaError,
+            );
+          }
+
           setMatchedUser({
             korisnikId: trenutnaKartica.korisnikId,
+            sobaId: sobaId ?? null,
             ime: trenutnaKartica.ime,
             slika: trenutnaKartica.slika,
             grad: trenutnaKartica.grad,
@@ -456,7 +474,7 @@ export default function CimeriPage() {
 
           clearChatTimer();
           chatTimerRef.current = setTimeout(() => {
-            openMatchChat(trenutnaKartica.korisnikId);
+            openMatchChat(trenutnaKartica.korisnikId, sobaId);
           }, 2000);
         }
       }
@@ -1631,7 +1649,11 @@ export default function CimeriPage() {
               </div>
 
               <h3
-                style={{ fontSize: "24px", margin: "0 0 8px 0", fontWeight: 700 }}
+                style={{
+                  fontSize: "24px",
+                  margin: "0 0 8px 0",
+                  fontWeight: 700,
+                }}
               >
                 Spojili ste se!
               </h3>
@@ -1642,8 +1664,9 @@ export default function CimeriPage() {
                   margin: "0 0 22px 0",
                 }}
               >
-                Ti i <strong style={{ color: "white" }}>{matchedUser.ime}</strong>{" "}
-                ste se međusobno lajkovali. Otvaram chat...
+                Ti i{" "}
+                <strong style={{ color: "white" }}>{matchedUser.ime}</strong>{" "}
+                ste se spojili! Otvaram chat...
               </p>
 
               <div
@@ -1716,7 +1739,7 @@ export default function CimeriPage() {
                 }}
               >
                 <i className="fa-solid fa-spinner fa-spin"></i>
-                <span>Otvaram chat...</span>
+                <span>Spojili ste se — otvaram chat...</span>
               </div>
 
               <div style={{ display: "flex", gap: "10px" }}>
@@ -1742,7 +1765,9 @@ export default function CimeriPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => openMatchChat(matchedUser.korisnikId)}
+                  onClick={() =>
+                    openMatchChat(matchedUser.korisnikId, matchedUser.sobaId)
+                  }
                   style={{
                     flex: 1.3,
                     padding: "11px 14px",
