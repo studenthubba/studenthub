@@ -111,6 +111,9 @@ Sati rada dnevno: ${satiDnevno}h
     if (tipOglasa === "poslovi") tipOglasaDB = "posao";
     if (tipOglasa === "skripte") tipOglasaDB = "skripta";
 
+    const premiumDo = new Date();
+    premiumDo.setDate(premiumDo.getDate() + 7);
+
     const { data: noviOglas, error } = await supabase
       .from("oglas")
       .insert({
@@ -118,10 +121,13 @@ Sati rada dnevno: ${satiDnevno}h
         naslov: naslov,
         opis: opis,
         lokacija: lokacija,
+        grad: lokacija,
         tip: tipOglasaDB,
         cijena: cijena,
         status: "aktivan",
         broj_pregleda: 0,
+        is_premium: jePremium,
+        premium_do: jePremium ? premiumDo.toISOString() : null,
       })
       .select()
       .single();
@@ -133,27 +139,6 @@ Sati rada dnevno: ${satiDnevno}h
       });
       setLoading(false);
       return;
-    }
-
-    if (jePremium && noviOglas) {
-      const premiumDo = new Date();
-      premiumDo.setDate(premiumDo.getDate() + 7);
-
-      await supabase.from("premium_oglasi").upsert({
-        id: noviOglas.id,
-        korisnik_id: korisnik.id,
-        naslov: noviOglas.naslov,
-        opis: noviOglas.opis,
-        cijena: noviOglas.cijena,
-        tip: noviOglas.tip,
-        grad: noviOglas.grad,
-        lokacija: noviOglas.lokacija,
-        status: noviOglas.status,
-        broj_pregleda: noviOglas.broj_pregleda,
-        datum_objave: noviOglas.datum_objave,
-        is_premium: true,
-        premium_do: premiumDo.toISOString(),
-      });
     }
 
     if (slika && noviOglas) {

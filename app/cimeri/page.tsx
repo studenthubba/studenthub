@@ -84,8 +84,7 @@ export default function CimeriPage() {
         .eq("auth_user_id", session.user.id)
         .single();
 
-      const firmaStatus =
-        korisnik?.uloga === "firma" || metaUloga === "firma";
+      const firmaStatus = korisnik?.uloga === "firma" || metaUloga === "firma";
       setIsFirma(firmaStatus);
 
       if (korisnik) {
@@ -382,20 +381,26 @@ export default function CimeriPage() {
     if (direction === "left") odluka = "odbijeno";
 
     if (userId && trenutnaKartica?.korisnikId) {
-      await supabase.from("swipe_odluke").upsert(
-        {
-          korisnik_id: userId,
-          oglas_id: trenutnaKartica.korisnikId,
-          odluka: odluka,
-        },
-        { onConflict: "korisnik_id,oglas_id" },
-      );
+      const { error: swipeError } = await supabase
+        .from("swipe_odluke")
+        .upsert(
+          {
+            korisnik_id: userId,
+            oglas_id: trenutnaKartica.korisnikId,
+            odluka: odluka,
+          },
+          { onConflict: "korisnik_id,oglas_id" },
+        )
+        .select()
+        .single();
+
+      if (swipeError) {
+        console.error("Greška pri upisu u swipe_odluke:", swipeError.message);
+      }
     }
 
     setTimeout(() => {
-      setCards((prev) =>
-        prev.filter((_, idx) => idx !== currentIndex),
-      );
+      setCards((prev) => prev.filter((_, idx) => idx !== currentIndex));
       setSwipeDirection(null);
       setDragOffsetX(0);
     }, 400);
@@ -565,7 +570,9 @@ export default function CimeriPage() {
                     }}
                   >
                     <i className="fa-solid fa-user-pen"></i>
-                    {isEditingProfile ? "Zatvori uređivanje" : "Uredi moj profil"}
+                    {isEditingProfile
+                      ? "Zatvori uređivanje"
+                      : "Uredi moj profil"}
                   </button>
 
                   <button
@@ -1304,7 +1311,9 @@ export default function CimeriPage() {
                     <label>Pušač</label>
                   </div>
 
-                  <div style={{ display: "flex", gap: "10px", marginTop: "10px" }}>
+                  <div
+                    style={{ display: "flex", gap: "10px", marginTop: "10px" }}
+                  >
                     {myProfile && (
                       <button
                         type="button"
