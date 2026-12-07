@@ -466,7 +466,9 @@ export default function Header() {
           cursor: pointer;
           background: transparent;
           border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-          transition: background 0.16s ease, transform 0.16s ease;
+          transition:
+            background 0.16s ease,
+            transform 0.16s ease;
         }
 
         .notif-item:last-child {

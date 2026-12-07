@@ -13,6 +13,7 @@ export default function KorpaPage() {
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [nacinDostave, setNacinDostave] = useState("");
   const [userId, setUserId] = useState<number | null>(null);
+  const [submittingKupovina, setSubmittingKupovina] = useState(false);
 
   const supabase = createClient();
 
@@ -54,8 +55,8 @@ export default function KorpaPage() {
           .eq("korisnik_id", korisnik.id);
 
         if (!error && stavke) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           setKorpa(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             stavke.map((s: any) => ({
               id: s.id,
               oglas_id: s.oglas_id, // DODANO: Pravi ID oglasa
@@ -91,9 +92,12 @@ export default function KorpaPage() {
   // 3. Kupovina (Narudžba)
   const handleKupovina = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!userId || korpa.length === 0) return;
+    if (!userId || korpa.length === 0 || submittingKupovina) return;
+
+    setSubmittingKupovina(true);
 
     const form = e.currentTarget;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const placanje = (form.elements.namedItem("placanje") as HTMLSelectElement)
       .value;
     const adresa =
@@ -101,16 +105,27 @@ export default function KorpaPage() {
         ? (form.elements.namedItem("adresa") as HTMLInputElement).value
         : null;
 
-    // Uzimamo ID prodavca iz prvog oglasa
-    const { data: prviOglas } = await supabase
+    // Uzimamo ID prodavca iz prvog oglasa (podržava i objekat i niz)
+    const { data: prviOglas, error: prviOglasError } = await supabase
       .from("korpa_stavke")
       .select("oglas:oglas_id(korisnik_id)")
       .eq("id", korpa[0].id)
       .single();
 
-    const prodavacId = prviOglas?.oglas?.[0]?.korisnik_id;
+    if (prviOglasError) {
+      setSubmittingKupovina(false);
+      alert("Greška pri učitavanju prodavca: " + prviOglasError.message);
+      return;
+    }
+
+    const oglasRel = prviOglas?.oglas;
+    const prodavacId = Array.isArray(oglasRel)
+      ? oglasRel[0]?.korisnik_id
+      : // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (oglasRel as any)?.korisnik_id;
 
     if (!prodavacId) {
+      setSubmittingKupovina(false);
       alert("Greška: Nije moguće pronaći prodavca.");
       return;
     }
@@ -131,6 +146,7 @@ export default function KorpaPage() {
       .single();
 
     if (narudzbaError) {
+      setSubmittingKupovina(false);
       alert("Greška pri kreiranju narudžbe: " + narudzbaError.message);
       return;
     }
@@ -148,6 +164,7 @@ export default function KorpaPage() {
       .insert(stavkeNarudzbe);
 
     if (stavkeError) {
+      setSubmittingKupovina(false);
       alert("Greška pri dodavanju stavki narudžbe: " + stavkeError.message);
       return;
     }
@@ -156,6 +173,7 @@ export default function KorpaPage() {
     await supabase.from("korpa_stavke").delete().eq("korisnik_id", userId);
     setKorpa([]);
     setIsCheckoutModalOpen(false);
+    setSubmittingKupovina(false);
     alert("Kupovina uspješna! Hvala na povjerenju.");
     window.location.href = "/";
   };
@@ -574,6 +592,7 @@ export default function KorpaPage() {
               )}
               <button
                 type="submit"
+                disabled={submittingKupovina}
                 style={{
                   width: "100%",
                   background: "var(--primary-orange)",
@@ -583,11 +602,12 @@ export default function KorpaPage() {
                   borderRadius: "12px",
                   fontWeight: "600",
                   fontSize: "16px",
-                  cursor: "pointer",
+                  cursor: submittingKupovina ? "not-allowed" : "pointer",
                   marginTop: "10px",
+                  opacity: submittingKupovina ? 0.7 : 1,
                 }}
               >
-                Potvrdi kupovinu
+                {submittingKupovina ? "Obrada..." : "Potvrdi kupovinu"}
               </button>
             </form>
           </div>
