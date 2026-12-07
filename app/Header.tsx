@@ -30,6 +30,7 @@ export default function Header() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fakulteti, setFakulteti] = useState<any[]>([]);
 
@@ -80,7 +81,7 @@ export default function Header() {
 
         const { data: korisnik } = await supabase
           .from("korisnici")
-          .select("id, uloga")
+          .select("id, uloga, slika_url")
           .eq("auth_user_id", currentUser.id)
           .single();
 
@@ -91,9 +92,12 @@ export default function Header() {
         if (korisnik?.id) {
           setKorisnikId(korisnik.id);
         }
+
+        setAvatarUrl(korisnik?.slika_url || null);
       } else {
         setUserRole(null);
         setKorisnikId(null);
+        setAvatarUrl(null);
         setNotifikacije([]);
         setNeprocitane(0);
       }
@@ -123,7 +127,7 @@ export default function Header() {
 
         supabase
           .from("korisnici")
-          .select("id, uloga")
+          .select("id, uloga, slika_url")
           .eq("auth_user_id", currentUser.id)
           .single()
           .then(({ data }) => {
@@ -131,10 +135,12 @@ export default function Header() {
               setUserRole(data.uloga);
             }
             if (data?.id) setKorisnikId(data.id);
+            setAvatarUrl(data?.slika_url || null);
           });
       } else {
         setUserRole(null);
         setKorisnikId(null);
+        setAvatarUrl(null);
         setNotifikacije([]);
         setNeprocitane(0);
       }
@@ -608,6 +614,12 @@ export default function Header() {
             >
               Svi oglasi
             </Link>
+            <Link
+              href="/kolege"
+              className={pathname === "/kolege" ? "active" : ""}
+            >
+              Kolege
+            </Link>
             {userRole !== "firma" && (
               <Link
                 href="/cimeri"
@@ -837,12 +849,30 @@ export default function Header() {
                   className="btn-icon"
                   title="Profil"
                   style={{
-                    background:
-                      "linear-gradient(135deg, var(--gradient-start), var(--gradient-end))",
+                    background: avatarUrl
+                      ? "transparent"
+                      : "linear-gradient(135deg, var(--gradient-start), var(--gradient-end))",
                     color: "white",
+                    overflow: "hidden",
+                    padding: avatarUrl ? 0 : undefined,
                   }}
                 >
-                  {user.user_metadata?.ime?.charAt(0) || "K"}
+                  {avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={avatarUrl}
+                      alt="Profil"
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        borderRadius: "50%",
+                        display: "block",
+                      }}
+                    />
+                  ) : (
+                    user.user_metadata?.ime?.charAt(0) || "K"
+                  )}
                 </Link>
               </>
             )}
@@ -885,6 +915,26 @@ export default function Header() {
         >
           <i className="fa-solid fa-list-ul" style={{ fontSize: "20px" }}></i>
           <span>Svi oglasi</span>
+        </Link>
+
+        <Link
+          href="/kolege"
+          className={`nav-item ${pathname === "/kolege" ? "active" : ""}`}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "4px",
+            color: pathname === "/kolege" ? "var(--primary-orange)" : "#B0B0C0",
+            textDecoration: "none",
+            fontSize: "11px",
+          }}
+        >
+          <i
+            className="fa-solid fa-user-group"
+            style={{ fontSize: "20px" }}
+          ></i>
+          <span>Kolege</span>
         </Link>
 
         {user ? (
