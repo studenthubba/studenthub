@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
@@ -30,6 +30,7 @@ const KATEGORIJA_RUTE: Record<
 
 export default function SviOglasiPage() {
   const [aktivniFilter, setAktivniFilter] = useState("svi");
+  const [pretraga, setPretraga] = useState("");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [oglasi, setOglasi] = useState<any[]>([]);
   const [premiumIds, setPremiumIds] = useState<Set<number>>(new Set());
@@ -92,6 +93,21 @@ export default function SviOglasiPage() {
     fetchOglasi();
   }, [supabase, aktivniFilter]);
 
+  const filtriraniOglasi = useMemo(() => {
+    const upit = pretraga.trim().toLowerCase();
+    if (!upit) return oglasi;
+
+    return oglasi.filter((oglas) => {
+      const naslov = String(oglas.naslov ?? "").toLowerCase();
+      const opis = String(oglas.opis ?? "").toLowerCase();
+      const lokacija = String(oglas.lokacija ?? "").toLowerCase();
+
+      return (
+        naslov.includes(upit) || opis.includes(upit) || lokacija.includes(upit)
+      );
+    });
+  }, [oglasi, pretraga]);
+
   const trenutnaKategorija = KATEGORIJA_RUTE[aktivniFilter] || null;
 
   if (loading)
@@ -140,11 +156,12 @@ export default function SviOglasiPage() {
               position: "relative",
               display: "flex",
               alignItems: "center",
+              gap: "8px",
               background: "var(--glass-bg)",
               backdropFilter: "var(--glass-blur)",
               border: "1px solid var(--glass-border)",
               borderRadius: "16px",
-              padding: "5px",
+              padding: "5px 8px 5px 5px",
               maxWidth: "700px",
               boxShadow: "var(--glass-shadow)",
             }}
@@ -159,7 +176,9 @@ export default function SviOglasiPage() {
             ></i>
             <input
               type="text"
-              placeholder="Pretraži sve oglase..."
+              value={pretraga}
+              onChange={(e) => setPretraga(e.target.value)}
+              placeholder="Pretraži oglase po nazivu, opisu ili lokaciji..."
               style={{
                 width: "100%",
                 background: "transparent",
@@ -170,6 +189,25 @@ export default function SviOglasiPage() {
                 outline: "none",
               }}
             />
+            {pretraga.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPretraga("")}
+                style={{
+                  background: "rgba(255, 255, 255, 0.08)",
+                  color: "var(--text-gray)",
+                  border: "1px solid rgba(255, 255, 255, 0.14)",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  fontWeight: "600",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                Očisti
+              </button>
+            )}
             <button
               type="button"
               style={{
@@ -180,6 +218,7 @@ export default function SviOglasiPage() {
                 borderRadius: "12px",
                 fontWeight: "600",
                 cursor: "pointer",
+                flexShrink: 0,
               }}
             >
               Pretraži
@@ -324,29 +363,84 @@ export default function SviOglasiPage() {
                 fontWeight: "500",
               }}
             >
-              Prikazano {oglasi.length} oglasa
+              Prikazano {filtriraniOglasi.length} od {oglasi.length} oglasa
             </span>
           </div>
 
-          {oglasi.length === 0 ? (
-            <EmptyState
-              icon={aktivniFilter === "premium" ? "fa-crown" : "fa-folder-open"}
-              accentColor={aktivniFilter === "premium" ? "#FFD700" : "#ff5722"}
-              title={
-                aktivniFilter === "premium"
-                  ? "Trenutno nema aktivnih premium oglasa"
-                  : "Nema oglasa u ovoj kategoriji"
-              }
-              description={
-                aktivniFilter === "premium"
-                  ? "Trenutno nijedan oglas nije označen kao premium. Pregledaj ostale oglase ili istakni svoj oglas."
-                  : "Budi prvi koji će nešto objaviti u ovoj kategoriji ili pogledaj ostale dostupne oglase."
-              }
-              actionLabel={
-                trenutnaKategorija ? trenutnaKategorija.label : "Objavi oglas"
-              }
-              actionHref={trenutnaKategorija ? trenutnaKategorija.href : "/dodaj"}
-            />
+          {filtriraniOglasi.length === 0 ? (
+            pretraga.trim() ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "50px",
+                  color: "var(--text-gray)",
+                  background: "var(--glass-bg)",
+                  borderRadius: "24px",
+                  border: "1px solid var(--glass-border)",
+                }}
+              >
+                <i
+                  className="fa-solid fa-magnifying-glass"
+                  style={{
+                    fontSize: "44px",
+                    marginBottom: "18px",
+                    color: "var(--primary-orange)",
+                  }}
+                ></i>
+                <h3
+                  style={{
+                    fontSize: "20px",
+                    color: "white",
+                    marginBottom: "8px",
+                  }}
+                >
+                  Nema oglasa za pretragu &ldquo;{pretraga.trim()}&rdquo;.
+                </h3>
+                <p style={{ marginBottom: "18px" }}>
+                  Pokušaj sa drugim pojmom ili očisti pretragu.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPretraga("")}
+                  style={{
+                    background: "var(--primary-orange)",
+                    color: "white",
+                    border: "none",
+                    padding: "10px 20px",
+                    borderRadius: "10px",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                  }}
+                >
+                  Resetuj pretragu
+                </button>
+              </div>
+            ) : (
+              <EmptyState
+                icon={
+                  aktivniFilter === "premium" ? "fa-crown" : "fa-folder-open"
+                }
+                accentColor={
+                  aktivniFilter === "premium" ? "#FFD700" : "#ff5722"
+                }
+                title={
+                  aktivniFilter === "premium"
+                    ? "Trenutno nema aktivnih premium oglasa"
+                    : "Nema oglasa u ovoj kategoriji"
+                }
+                description={
+                  aktivniFilter === "premium"
+                    ? "Trenutno nijedan oglas nije označen kao premium. Pregledaj ostale oglase ili istakni svoj oglas."
+                    : "Budi prvi koji će nešto objaviti u ovoj kategoriji ili pogledaj ostale dostupne oglase."
+                }
+                actionLabel={
+                  trenutnaKategorija ? trenutnaKategorija.label : "Objavi oglas"
+                }
+                actionHref={
+                  trenutnaKategorija ? trenutnaKategorija.href : "/dodaj"
+                }
+              />
+            )
           ) : (
             <div
               style={{
@@ -355,7 +449,7 @@ export default function SviOglasiPage() {
                 gap: "25px",
               }}
             >
-              {oglasi.map((oglas) => {
+              {filtriraniOglasi.map((oglas) => {
                 const jePrem = premiumIds.has(oglas.id);
                 return (
                   <ListingCard

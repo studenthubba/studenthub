@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
@@ -9,6 +9,7 @@ export default function PosloviPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [oglasi, setOglasi] = useState<any[]>([]);
   const [premiumIds, setPremiumIds] = useState<Set<number>>(new Set());
+  const [pretraga, setPretraga] = useState("");
   const [loading, setLoading] = useState(true);
   const supabase = createClient();
 
@@ -69,6 +70,21 @@ export default function PosloviPage() {
     fetchOglasi();
   }, [supabase]);
 
+  const filtriraniOglasi = useMemo(() => {
+    const upit = pretraga.trim().toLowerCase();
+    if (!upit) return oglasi;
+
+    return oglasi.filter((oglas) => {
+      const naslov = String(oglas.naslov ?? "").toLowerCase();
+      const opis = String(oglas.opis ?? "").toLowerCase();
+      const lokacija = String(oglas.lokacija ?? "").toLowerCase();
+
+      return (
+        naslov.includes(upit) || opis.includes(upit) || lokacija.includes(upit)
+      );
+    });
+  }, [oglasi, pretraga]);
+
   if (loading)
     return (
       <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
@@ -119,11 +135,12 @@ export default function PosloviPage() {
               position: "relative",
               display: "flex",
               alignItems: "center",
+              gap: "8px",
               background: "var(--glass-bg)",
               backdropFilter: "var(--glass-blur)",
               border: "1px solid var(--glass-border)",
               borderRadius: "16px",
-              padding: "5px",
+              padding: "5px 8px 5px 5px",
               maxWidth: "700px",
               boxShadow: "var(--glass-shadow)",
             }}
@@ -138,7 +155,9 @@ export default function PosloviPage() {
             ></i>
             <input
               type="text"
-              placeholder="Pretraži poslove po lokaciji ili nazivu..."
+              value={pretraga}
+              onChange={(e) => setPretraga(e.target.value)}
+              placeholder="Pretraži poslove po nazivu, opisu ili lokaciji..."
               style={{
                 width: "100%",
                 background: "transparent",
@@ -149,7 +168,27 @@ export default function PosloviPage() {
                 outline: "none",
               }}
             />
+            {pretraga.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPretraga("")}
+                style={{
+                  background: "rgba(255, 255, 255, 0.08)",
+                  color: "var(--text-gray)",
+                  border: "1px solid rgba(255, 255, 255, 0.14)",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  fontWeight: "600",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                Očisti
+              </button>
+            )}
             <button
+              type="button"
               style={{
                 background: "var(--primary-orange)",
                 color: "white",
@@ -158,6 +197,7 @@ export default function PosloviPage() {
                 borderRadius: "12px",
                 fontWeight: "600",
                 cursor: "pointer",
+                flexShrink: 0,
               }}
             >
               Pretraži
@@ -172,6 +212,8 @@ export default function PosloviPage() {
               justifyContent: "space-between",
               alignItems: "center",
               marginBottom: "25px",
+              gap: "12px",
+              flexWrap: "wrap",
             }}
           >
             <h2 style={{ fontSize: "24px", fontWeight: "600", color: "white" }}>
@@ -184,11 +226,11 @@ export default function PosloviPage() {
                 fontWeight: "500",
               }}
             >
-              Prikazano {oglasi.length} poslova
+              Prikazano {filtriraniOglasi.length} od {oglasi.length} poslova
             </span>
           </div>
 
-          {oglasi.length === 0 ? (
+          {filtriraniOglasi.length === 0 ? (
             <div
               style={{
                 textAlign: "center",
@@ -204,10 +246,40 @@ export default function PosloviPage() {
                   color: "var(--primary-orange)",
                 }}
               ></i>
-              <h3 style={{ fontSize: "20px", color: "white" }}>
-                Nema dostupnih poslova.
-              </h3>
-              <p>Budi prvi koji će objaviti posao!</p>
+              {pretraga.trim() ? (
+                <>
+                  <h3 style={{ fontSize: "20px", color: "white" }}>
+                    Nema poslova koji odgovaraju pretrazi &ldquo;
+                    {pretraga.trim()}&rdquo;.
+                  </h3>
+                  <p style={{ marginBottom: "18px" }}>
+                    Pokušaj sa drugim ključnim riječima ili očisti filter
+                    pretrage.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setPretraga("")}
+                    style={{
+                      background: "var(--primary-orange)",
+                      color: "white",
+                      border: "none",
+                      padding: "10px 20px",
+                      borderRadius: "10px",
+                      fontWeight: "600",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Resetuj pretragu
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h3 style={{ fontSize: "20px", color: "white" }}>
+                    Nema dostupnih poslova.
+                  </h3>
+                  <p>Budi prvi koji će objaviti posao!</p>
+                </>
+              )}
             </div>
           ) : (
             <div
@@ -217,7 +289,7 @@ export default function PosloviPage() {
                 gap: "25px",
               }}
             >
-              {oglasi.map((oglas) => {
+              {filtriraniOglasi.map((oglas) => {
                 const jePrem = premiumIds.has(Number(oglas.id));
                 return (
                   <Link
@@ -318,7 +390,11 @@ export default function PosloviPage() {
                         {oglas.lokacija || "Nepoznato"}
                       </p>
                       <div
-                        style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
+                        style={{
+                          display: "flex",
+                          gap: "8px",
+                          flexWrap: "wrap",
+                        }}
                       >
                         {oglas.cijena && (
                           <span
