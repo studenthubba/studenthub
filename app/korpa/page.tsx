@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
 import EmptyState from "../components/EmptyState";
@@ -59,7 +58,7 @@ export default function KorpaPage() {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             stavke.map((s: any) => ({
               id: s.id,
-              oglas_id: s.oglas_id, // DODANO: Pravi ID oglasa
+              oglas_id: s.oglas_id,
               naslov: s.oglas?.naslov || "Nepoznat oglas",
               opis: s.oglas?.opis || "",
               cijena: s.oglas?.cijena || 0,
@@ -154,7 +153,7 @@ export default function KorpaPage() {
     // 2. Ubacujemo stavke narudžbe
     const stavkeNarudzbe = korpa.map((item) => ({
       narudzba_id: narudzba.id,
-      oglas_id: item.oglas_id, // Pravi ID oglasa
+      oglas_id: item.oglas_id,
       cijena: item.cijena,
     }));
 
@@ -613,30 +612,6 @@ export default function KorpaPage() {
           </div>
         </div>
       )}
-
-      {/* DONJA MOBILNA NAVIGACIJA */}
-      <nav className="mobile-bottom-nav">
-        <Link href="/" className="nav-item">
-          <i className="fa-solid fa-house"></i>
-          <span>Početna</span>
-        </Link>
-        <Link href="/svioglasi" className="nav-item">
-          <i className="fa-solid fa-magnifying-glass"></i>
-          <span>Istraži</span>
-        </Link>
-        <Link href="/dodaj" className="nav-item">
-          <i className="fa-solid fa-plus-circle"></i>
-          <span>Dodaj</span>
-        </Link>
-        <Link href="/poruke" className="nav-item">
-          <i className="fa-solid fa-comments"></i>
-          <span>Poruke</span>
-        </Link>
-        <Link href="/profil" className="nav-item">
-          <i className="fa-regular fa-user"></i>
-          <span>Profil</span>
-        </Link>
-      </nav>
     </>
   );
 }

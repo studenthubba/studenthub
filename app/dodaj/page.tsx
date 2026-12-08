@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
-import Toast from "../components/Toast"; // ISPRAVLJENO
+import Toast from "../components/Toast";
 import Header from "../Header";
 
 export default function DodajOglasPage() {
@@ -59,8 +58,18 @@ export default function DodajOglasPage() {
     const form = e.currentTarget;
     const naslov = (form.elements.namedItem("naslov") as HTMLInputElement)
       .value;
-    const lokacija = (form.elements.namedItem("lokacija") as HTMLInputElement)
-      .value;
+    const lokacijaInput = (
+      form.elements.namedItem("lokacija") as HTMLInputElement
+    ).value;
+    const predmetElement = form.elements.namedItem(
+      "predmet",
+    ) as HTMLInputElement | null;
+    const predmet = predmetElement?.value?.trim() || "";
+    const lokacija =
+      tipOglasa === "skripte" && predmet
+        ? `${lokacijaInput} (${predmet})`
+        : lokacijaInput;
+
     let opis = (form.elements.namedItem("opis") as HTMLTextAreaElement).value;
 
     const cijenaElement = form.elements.namedItem("cijena") as HTMLInputElement;
@@ -121,7 +130,7 @@ Sati rada dnevno: ${satiDnevno}h
         naslov: naslov,
         opis: opis,
         lokacija: lokacija,
-        grad: lokacija,
+        grad: lokacijaInput,
         tip: tipOglasaDB,
         cijena: cijena,
         status: "aktivan",
@@ -662,7 +671,7 @@ Sati rada dnevno: ${satiDnevno}h
                   Fakultet / Predmet
                 </label>
                 <input
-                  name="lokacija"
+                  name="predmet"
                   type="text"
                   placeholder="npr. ETF, Analiza 2"
                   style={{
@@ -805,28 +814,6 @@ Sati rada dnevno: ${satiDnevno}h
           </form>
         </div>
       </main>
-      <nav className="mobile-bottom-nav">
-        <Link href="/" className="nav-item">
-          <i className="fa-solid fa-house"></i>
-          <span>Početna</span>
-        </Link>
-        <Link href="/svioglasi" className="nav-item">
-          <i className="fa-solid fa-magnifying-glass"></i>
-          <span>Istraži</span>
-        </Link>
-        <Link href="/dodaj" className="nav-item active">
-          <i className="fa-solid fa-plus-circle"></i>
-          <span>Dodaj</span>
-        </Link>
-        <Link href="/poruke" className="nav-item">
-          <i className="fa-solid fa-comments"></i>
-          <span>Poruke</span>
-        </Link>
-        <Link href="/profil" className="nav-item">
-          <i className="fa-regular fa-user"></i>
-          <span>Profil</span>
-        </Link>
-      </nav>
     </>
   );
 }
