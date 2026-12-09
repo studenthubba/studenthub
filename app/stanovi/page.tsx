@@ -95,31 +95,30 @@ export default function StanoviPage() {
               gap: "8px",
               background: "var(--glass-bg)",
               backdropFilter: "var(--glass-blur)",
+              WebkitBackdropFilter: "var(--glass-blur)",
               border: "1px solid var(--glass-border)",
               borderRadius: "16px",
-              padding: "5px 8px 5px 5px",
+              padding: "6px 8px 6px 16px",
               maxWidth: "700px",
               boxShadow: "var(--glass-shadow)",
             }}
           >
             <i
               className="fa-solid fa-magnifying-glass"
-              style={{
-                position: "absolute",
-                left: "20px",
-                color: "var(--text-gray)",
-              }}
+              style={{ color: "var(--text-gray)", fontSize: "15px" }}
             ></i>
             <input
               type="text"
               value={pretraga}
               onChange={(e) => setPretraga(e.target.value)}
               placeholder="Pretraži po nazivu, opisu ili lokaciji..."
+              aria-label="Pretraži stanove"
               style={{
-                width: "100%",
+                flex: 1,
+                minWidth: 0,
                 background: "transparent",
                 border: "none",
-                padding: "15px 15px 15px 50px",
+                padding: "10px 6px",
                 color: "white",
                 fontSize: "15px",
                 outline: "none",
@@ -129,19 +128,23 @@ export default function StanoviPage() {
               <button
                 type="button"
                 onClick={() => setPretraga("")}
+                aria-label="Obriši tekst pretrage"
+                title="Obriši pretragu"
                 style={{
+                  width: "30px",
+                  height: "30px",
+                  borderRadius: "999px",
                   background: "rgba(255, 255, 255, 0.08)",
                   color: "var(--text-gray)",
                   border: "1px solid rgba(255, 255, 255, 0.14)",
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  fontWeight: "600",
-                  fontSize: "13px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                   cursor: "pointer",
                   flexShrink: 0,
                 }}
               >
-                Očisti
+                <i className="fa-solid fa-xmark"></i>
               </button>
             )}
             <button
@@ -150,7 +153,7 @@ export default function StanoviPage() {
                 background: "var(--primary-orange)",
                 color: "white",
                 border: "none",
-                padding: "12px 25px",
+                padding: "11px 22px",
                 borderRadius: "12px",
                 fontWeight: "600",
                 cursor: "pointer",
@@ -193,6 +196,9 @@ export default function StanoviPage() {
                 textAlign: "center",
                 padding: "50px",
                 color: "var(--text-gray)",
+                background: "var(--glass-bg)",
+                borderRadius: "24px",
+                border: "1px solid var(--glass-border)",
               }}
             >
               <i
@@ -242,7 +248,7 @@ export default function StanoviPage() {
               style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-                gap: "25px",
+                gap: "24px",
               }}
             >
               {filtriraniOglasi.map((oglas) => (
@@ -250,16 +256,19 @@ export default function StanoviPage() {
                   key={oglas.id}
                   href={`/oglas/${oglas.id}`}
                   style={{
-                    display: "block",
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
                     background: "var(--glass-bg)",
                     backdropFilter: "var(--glass-blur)",
-                    borderRadius: "24px",
-                    padding: "25px",
+                    WebkitBackdropFilter: "var(--glass-blur)",
+                    borderRadius: "22px",
+                    padding: "22px",
                     border: "1px solid var(--glass-border)",
+                    boxShadow: "var(--glass-shadow)",
                     textDecoration: "none",
                     color: "inherit",
                     transition: "var(--transition)",
-                    boxShadow: "var(--glass-shadow)",
                   }}
                 >
                   <div
@@ -267,32 +276,34 @@ export default function StanoviPage() {
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "flex-start",
-                      marginBottom: "20px",
+                      marginBottom: "18px",
                     }}
                   >
                     <div
                       style={{
-                        width: "60px",
-                        height: "60px",
+                        width: "58px",
+                        height: "58px",
                         background: "rgba(255, 87, 34, 0.15)",
                         border: "1px solid rgba(255, 87, 34, 0.3)",
                         borderRadius: "16px",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "24px",
+                        fontSize: "23px",
                         color: "var(--primary-orange)",
                       }}
                     >
                       <i className="fa-solid fa-building"></i>
                     </div>
                   </div>
+
                   <div>
                     <h3
                       style={{
-                        fontSize: "19px",
-                        marginBottom: "10px",
+                        fontSize: "18.5px",
+                        marginBottom: "8px",
                         color: "white",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {oglas.naslov}
@@ -301,17 +312,21 @@ export default function StanoviPage() {
                       style={{
                         fontSize: "13px",
                         color: "var(--text-gray)",
-                        marginBottom: "18px",
+                        marginBottom: "16px",
                         display: "flex",
                         alignItems: "center",
                         gap: "6px",
                       }}
                     >
-                      <i className="fa-solid fa-location-dot"></i>{" "}
-                      {oglas.lokacija || "Nepoznato"}
+                      <i className="fa-solid fa-location-dot"></i>
+                      <span>{oglas.lokacija || "Nepoznato"}</span>
                     </p>
                     <div
-                      style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
+                      style={{
+                        display: "flex",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
                     >
                       {oglas.cijena && (
                         <span

@@ -52,6 +52,146 @@ export default function SkriptePage() {
 
   return (
     <>
+      <style jsx>{`
+        .skripte-search-box {
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          background: var(--glass-bg);
+          backdrop-filter: var(--glass-blur);
+          -webkit-backdrop-filter: var(--glass-blur);
+          border: 1px solid var(--glass-border);
+          border-radius: 16px;
+          padding: 6px 8px 6px 16px;
+          max-width: 700px;
+          width: 100%;
+          box-shadow: var(--glass-shadow);
+        }
+
+        .skripte-search-icon {
+          color: var(--text-gray);
+          font-size: 15px;
+          flex-shrink: 0;
+        }
+
+        .skripte-search-input {
+          flex: 1;
+          min-width: 0;
+          background: transparent;
+          border: none;
+          padding: 10px 6px;
+          color: #ffffff;
+          font-size: 15px;
+          outline: none;
+        }
+
+        .skripte-search-input::placeholder {
+          color: rgba(176, 176, 192, 0.7);
+        }
+
+        .skripte-clear-btn {
+          width: 30px;
+          height: 30px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.08);
+          color: var(--text-gray);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: all 0.15s ease;
+        }
+
+        .skripte-clear-btn:hover {
+          background: rgba(255, 87, 34, 0.18);
+          border-color: rgba(255, 87, 34, 0.45);
+          color: #ffffff;
+        }
+
+        .skripte-search-btn {
+          background: var(--primary-orange);
+          color: #ffffff;
+          border: none;
+          padding: 11px 22px;
+          border-radius: 12px;
+          font-weight: 600;
+          font-size: 14px;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: opacity 0.15s ease;
+        }
+
+        .skripte-search-btn:hover {
+          opacity: 0.92;
+        }
+
+        .skripte-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 22px;
+        }
+
+        .skripta-card {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          min-width: 0;
+          width: 100%;
+          background: var(--glass-bg);
+          backdrop-filter: var(--glass-blur);
+          -webkit-backdrop-filter: var(--glass-blur);
+          border-radius: 22px;
+          padding: 20px;
+          border: 1px solid var(--glass-border);
+          text-decoration: none;
+          color: inherit;
+          transition: var(--transition);
+          box-shadow: var(--glass-shadow);
+        }
+
+        .skripta-card:hover {
+          transform: translateY(-3px);
+        }
+
+        @media (max-width: 980px) {
+          .skripte-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .skripte-search-box {
+            padding: 5px 6px 5px 12px;
+            border-radius: 14px;
+          }
+
+          .skripte-search-input {
+            font-size: 14px;
+            padding: 8px 4px;
+          }
+
+          .skripte-search-btn {
+            padding: 10px 14px;
+            font-size: 13px;
+            border-radius: 10px;
+          }
+
+          .skripte-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+          }
+
+          .skripta-card {
+            padding: 16px;
+            border-radius: 18px;
+          }
+        }
+      `}</style>
+
       <div className="background-shapes">
         <div className="shape shape-1"></div>
         <div className="shape shape-2"></div>
@@ -88,76 +228,28 @@ export default function SkriptePage() {
             </p>
           </div>
 
-          <div
-            style={{
-              position: "relative",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              background: "var(--glass-bg)",
-              backdropFilter: "var(--glass-blur)",
-              border: "1px solid var(--glass-border)",
-              borderRadius: "16px",
-              padding: "5px 8px 5px 5px",
-              maxWidth: "700px",
-              boxShadow: "var(--glass-shadow)",
-            }}
-          >
-            <i
-              className="fa-solid fa-magnifying-glass"
-              style={{
-                position: "absolute",
-                left: "20px",
-                color: "var(--text-gray)",
-              }}
-            ></i>
+          <div className="skripte-search-box">
+            <i className="fa-solid fa-magnifying-glass skripte-search-icon"></i>
             <input
               type="text"
               value={pretraga}
               onChange={(e) => setPretraga(e.target.value)}
               placeholder="Pretraži po nazivu, opisu ili lokaciji..."
-              style={{
-                width: "100%",
-                background: "transparent",
-                border: "none",
-                padding: "15px 15px 15px 50px",
-                color: "white",
-                fontSize: "15px",
-                outline: "none",
-              }}
+              className="skripte-search-input"
+              aria-label="Pretraži skripte"
             />
             {pretraga.trim().length > 0 && (
               <button
                 type="button"
                 onClick={() => setPretraga("")}
-                style={{
-                  background: "rgba(255, 255, 255, 0.08)",
-                  color: "var(--text-gray)",
-                  border: "1px solid rgba(255, 255, 255, 0.14)",
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  fontWeight: "600",
-                  fontSize: "13px",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                }}
+                className="skripte-clear-btn"
+                aria-label="Obriši tekst pretrage"
+                title="Obriši pretragu"
               >
-                Očisti
+                <i className="fa-solid fa-xmark"></i>
               </button>
             )}
-            <button
-              type="button"
-              style={{
-                background: "var(--primary-orange)",
-                color: "white",
-                border: "none",
-                padding: "12px 25px",
-                borderRadius: "12px",
-                fontWeight: "600",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
+            <button type="button" className="skripte-search-btn">
               Pretraži
             </button>
           </div>
@@ -195,6 +287,9 @@ export default function SkriptePage() {
                   textAlign: "center",
                   padding: "50px",
                   color: "var(--text-gray)",
+                  background: "var(--glass-bg)",
+                  borderRadius: "24px",
+                  border: "1px solid var(--glass-border)",
                 }}
               >
                 <i
@@ -243,49 +338,32 @@ export default function SkriptePage() {
               />
             )
           ) : (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-                gap: "25px",
-              }}
-            >
+            <div className="skripte-grid">
               {filtriraniOglasi.map((oglas) => (
                 <Link
                   key={oglas.id}
                   href={`/oglas/${oglas.id}`}
-                  style={{
-                    display: "block",
-                    background: "var(--glass-bg)",
-                    backdropFilter: "var(--glass-blur)",
-                    borderRadius: "24px",
-                    padding: "25px",
-                    border: "1px solid var(--glass-border)",
-                    textDecoration: "none",
-                    color: "inherit",
-                    transition: "var(--transition)",
-                    boxShadow: "var(--glass-shadow)",
-                  }}
+                  className="skripta-card"
                 >
                   <div
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "flex-start",
-                      marginBottom: "20px",
+                      marginBottom: "16px",
                     }}
                   >
                     <div
                       style={{
-                        width: "60px",
-                        height: "60px",
+                        width: "56px",
+                        height: "56px",
                         background: "rgba(255, 87, 34, 0.15)",
                         border: "1px solid rgba(255, 87, 34, 0.3)",
                         borderRadius: "16px",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "24px",
+                        fontSize: "22px",
                         color: "var(--primary-orange)",
                       }}
                     >
@@ -295,9 +373,10 @@ export default function SkriptePage() {
                   <div>
                     <h3
                       style={{
-                        fontSize: "19px",
-                        marginBottom: "10px",
+                        fontSize: "18px",
+                        marginBottom: "8px",
                         color: "white",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {oglas.naslov}
@@ -306,14 +385,22 @@ export default function SkriptePage() {
                       style={{
                         fontSize: "13px",
                         color: "var(--text-gray)",
-                        marginBottom: "18px",
+                        marginBottom: "14px",
                         display: "flex",
                         alignItems: "center",
                         gap: "6px",
                       }}
                     >
-                      <i className="fa-solid fa-location-dot"></i>{" "}
-                      {oglas.lokacija || "Nepoznato"}
+                      <i className="fa-solid fa-location-dot"></i>
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {oglas.lokacija || "Nepoznato"}
+                      </span>
                     </p>
                     <div
                       style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
@@ -322,7 +409,7 @@ export default function SkriptePage() {
                         <span
                           style={{
                             background: "rgba(255, 87, 34, 0.15)",
-                            padding: "6px 14px",
+                            padding: "6px 13px",
                             borderRadius: "10px",
                             fontSize: "12px",
                             color: "var(--primary-orange)",

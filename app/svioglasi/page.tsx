@@ -119,6 +119,119 @@ export default function SviOglasiPage() {
 
   return (
     <>
+      <style jsx>{`
+        .listings-search-box {
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          background: var(--glass-bg);
+          backdrop-filter: var(--glass-blur);
+          -webkit-backdrop-filter: var(--glass-blur);
+          border: 1px solid var(--glass-border);
+          border-radius: 16px;
+          padding: 6px 8px 6px 16px;
+          max-width: 700px;
+          width: 100%;
+          box-shadow: var(--glass-shadow);
+        }
+
+        .listings-search-icon {
+          color: var(--text-gray);
+          font-size: 15px;
+          flex-shrink: 0;
+        }
+
+        .listings-search-input {
+          flex: 1;
+          min-width: 0;
+          background: transparent;
+          border: none;
+          padding: 10px 6px;
+          color: #ffffff;
+          font-size: 15px;
+          outline: none;
+        }
+
+        .listings-search-input::placeholder {
+          color: rgba(176, 176, 192, 0.7);
+        }
+
+        .listings-clear-btn {
+          width: 30px;
+          height: 30px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.08);
+          color: var(--text-gray);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: all 0.15s ease;
+        }
+
+        .listings-clear-btn:hover {
+          background: rgba(255, 87, 34, 0.18);
+          border-color: rgba(255, 87, 34, 0.45);
+          color: #ffffff;
+        }
+
+        .listings-search-btn {
+          background: var(--primary-orange);
+          color: #ffffff;
+          border: none;
+          padding: 11px 22px;
+          border-radius: 12px;
+          font-weight: 600;
+          font-size: 14px;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: opacity 0.15s ease;
+        }
+
+        .listings-search-btn:hover {
+          opacity: 0.92;
+        }
+
+        .listings-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 22px;
+        }
+
+        @media (max-width: 980px) {
+          .listings-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .listings-search-box {
+            padding: 5px 6px 5px 12px;
+            border-radius: 14px;
+          }
+
+          .listings-search-input {
+            font-size: 14px;
+            padding: 8px 4px;
+          }
+
+          .listings-search-btn {
+            padding: 10px 14px;
+            font-size: 13px;
+            border-radius: 10px;
+          }
+
+          .listings-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+          }
+        }
+      `}</style>
+
       <div className="background-shapes">
         <div className="shape shape-1"></div>
         <div className="shape shape-2"></div>
@@ -151,76 +264,29 @@ export default function SviOglasiPage() {
               Pronađi sve što ti treba na jednom mjestu.
             </p>
           </div>
-          <div
-            style={{
-              position: "relative",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              background: "var(--glass-bg)",
-              backdropFilter: "var(--glass-blur)",
-              border: "1px solid var(--glass-border)",
-              borderRadius: "16px",
-              padding: "5px 8px 5px 5px",
-              maxWidth: "700px",
-              boxShadow: "var(--glass-shadow)",
-            }}
-          >
-            <i
-              className="fa-solid fa-magnifying-glass"
-              style={{
-                position: "absolute",
-                left: "20px",
-                color: "var(--text-gray)",
-              }}
-            ></i>
+
+          <div className="listings-search-box">
+            <i className="fa-solid fa-magnifying-glass listings-search-icon"></i>
             <input
               type="text"
               value={pretraga}
               onChange={(e) => setPretraga(e.target.value)}
               placeholder="Pretraži oglase po nazivu, opisu ili lokaciji..."
-              style={{
-                width: "100%",
-                background: "transparent",
-                border: "none",
-                padding: "15px 15px 15px 50px",
-                color: "white",
-                fontSize: "15px",
-                outline: "none",
-              }}
+              className="listings-search-input"
+              aria-label="Pretraži oglase"
             />
             {pretraga.trim().length > 0 && (
               <button
                 type="button"
                 onClick={() => setPretraga("")}
-                style={{
-                  background: "rgba(255, 255, 255, 0.08)",
-                  color: "var(--text-gray)",
-                  border: "1px solid rgba(255, 255, 255, 0.14)",
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  fontWeight: "600",
-                  fontSize: "13px",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                }}
+                className="listings-clear-btn"
+                aria-label="Obriši tekst pretrage"
+                title="Obriši pretragu"
               >
-                Očisti
+                <i className="fa-solid fa-xmark"></i>
               </button>
             )}
-            <button
-              type="button"
-              style={{
-                background: "var(--primary-orange)",
-                color: "white",
-                border: "none",
-                padding: "12px 25px",
-                borderRadius: "12px",
-                fontWeight: "600",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
+            <button type="button" className="listings-search-btn">
               Pretraži
             </button>
           </div>
@@ -442,13 +508,7 @@ export default function SviOglasiPage() {
               />
             )
           ) : (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-                gap: "25px",
-              }}
-            >
+            <div className="listings-grid">
               {filtriraniOglasi.map((oglas) => {
                 const jePrem = premiumIds.has(oglas.id);
                 return (

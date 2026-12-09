@@ -138,31 +138,30 @@ export default function PosloviPage() {
               gap: "8px",
               background: "var(--glass-bg)",
               backdropFilter: "var(--glass-blur)",
+              WebkitBackdropFilter: "var(--glass-blur)",
               border: "1px solid var(--glass-border)",
               borderRadius: "16px",
-              padding: "5px 8px 5px 5px",
+              padding: "6px 8px 6px 16px",
               maxWidth: "700px",
               boxShadow: "var(--glass-shadow)",
             }}
           >
             <i
               className="fa-solid fa-magnifying-glass"
-              style={{
-                position: "absolute",
-                left: "20px",
-                color: "var(--text-gray)",
-              }}
+              style={{ color: "var(--text-gray)", fontSize: "15px" }}
             ></i>
             <input
               type="text"
               value={pretraga}
               onChange={(e) => setPretraga(e.target.value)}
               placeholder="Pretraži poslove po nazivu, opisu ili lokaciji..."
+              aria-label="Pretraži poslove"
               style={{
-                width: "100%",
+                flex: 1,
+                minWidth: 0,
                 background: "transparent",
                 border: "none",
-                padding: "15px 15px 15px 50px",
+                padding: "10px 6px",
                 color: "white",
                 fontSize: "15px",
                 outline: "none",
@@ -172,19 +171,23 @@ export default function PosloviPage() {
               <button
                 type="button"
                 onClick={() => setPretraga("")}
+                aria-label="Obriši tekst pretrage"
+                title="Obriši pretragu"
                 style={{
+                  width: "30px",
+                  height: "30px",
+                  borderRadius: "999px",
                   background: "rgba(255, 255, 255, 0.08)",
                   color: "var(--text-gray)",
                   border: "1px solid rgba(255, 255, 255, 0.14)",
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  fontWeight: "600",
-                  fontSize: "13px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                   cursor: "pointer",
                   flexShrink: 0,
                 }}
               >
-                Očisti
+                <i className="fa-solid fa-xmark"></i>
               </button>
             )}
             <button
@@ -193,7 +196,7 @@ export default function PosloviPage() {
                 background: "var(--primary-orange)",
                 color: "white",
                 border: "none",
-                padding: "12px 25px",
+                padding: "11px 22px",
                 borderRadius: "12px",
                 fontWeight: "600",
                 cursor: "pointer",
@@ -236,6 +239,9 @@ export default function PosloviPage() {
                 textAlign: "center",
                 padding: "50px",
                 color: "var(--text-gray)",
+                background: "var(--glass-bg)",
+                borderRadius: "24px",
+                border: "1px solid var(--glass-border)",
               }}
             >
               <i
@@ -286,7 +292,7 @@ export default function PosloviPage() {
               style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-                gap: "25px",
+                gap: "24px",
               }}
             >
               {filtriraniOglasi.map((oglas) => {
@@ -296,16 +302,19 @@ export default function PosloviPage() {
                     key={oglas.id}
                     href={`/oglas/${oglas.id}`}
                     style={{
-                      display: "block",
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "space-between",
                       background: "var(--glass-bg)",
                       backdropFilter: "var(--glass-blur)",
-                      borderRadius: "24px",
-                      padding: "25px",
+                      WebkitBackdropFilter: "var(--glass-blur)",
+                      borderRadius: "22px",
+                      padding: "22px",
                       border: jePrem
-                        ? "1px solid rgba(255, 215, 0, 0.5)"
+                        ? "1px solid rgba(255, 215, 0, 0.52)"
                         : "1px solid var(--glass-border)",
                       boxShadow: jePrem
-                        ? "0 10px 30px rgba(255, 215, 0, 0.15)"
+                        ? "0 10px 30px rgba(255, 215, 0, 0.14)"
                         : "var(--glass-shadow)",
                       textDecoration: "none",
                       color: "inherit",
@@ -317,23 +326,25 @@ export default function PosloviPage() {
                       <div
                         style={{
                           position: "absolute",
-                          top: "-10px",
-                          right: "20px",
+                          top: "14px",
+                          right: "14px",
                           background:
                             "linear-gradient(135deg, #FFD700, #FFA500)",
                           color: "#1a1a1a",
-                          padding: "4px 12px",
-                          borderRadius: "20px",
-                          fontSize: "11px",
+                          padding: "4px 10px",
+                          borderRadius: "999px",
+                          fontSize: "10.5px",
                           fontWeight: "800",
-                          display: "flex",
+                          display: "inline-flex",
                           alignItems: "center",
                           gap: "4px",
-                          boxShadow: "0 4px 10px rgba(255, 215, 0, 0.4)",
+                          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.35)",
                           zIndex: 10,
+                          whiteSpace: "nowrap",
                         }}
                       >
-                        <i className="fa-solid fa-crown"></i> PREMIUM
+                        <i className="fa-solid fa-crown"></i>
+                        <span>PREMIUM</span>
                       </div>
                     )}
 
@@ -342,13 +353,13 @@ export default function PosloviPage() {
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "flex-start",
-                        marginBottom: "20px",
+                        marginBottom: "18px",
                       }}
                     >
                       <div
                         style={{
-                          width: "60px",
-                          height: "60px",
+                          width: "58px",
+                          height: "58px",
                           background: jePrem
                             ? "rgba(255, 215, 0, 0.15)"
                             : "rgba(255, 87, 34, 0.15)",
@@ -359,19 +370,21 @@ export default function PosloviPage() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontSize: "24px",
+                          fontSize: "23px",
                           color: jePrem ? "#FFD700" : "var(--primary-orange)",
                         }}
                       >
                         <i className="fa-solid fa-laptop-code"></i>
                       </div>
                     </div>
+
                     <div>
                       <h3
                         style={{
-                          fontSize: "19px",
-                          marginBottom: "10px",
+                          fontSize: "18.5px",
+                          marginBottom: "8px",
                           color: jePrem ? "#FFD700" : "white",
+                          overflowWrap: "anywhere",
                         }}
                       >
                         {oglas.naslov}
@@ -380,14 +393,14 @@ export default function PosloviPage() {
                         style={{
                           fontSize: "13px",
                           color: "var(--text-gray)",
-                          marginBottom: "18px",
+                          marginBottom: "16px",
                           display: "flex",
                           alignItems: "center",
                           gap: "6px",
                         }}
                       >
-                        <i className="fa-solid fa-location-dot"></i>{" "}
-                        {oglas.lokacija || "Nepoznato"}
+                        <i className="fa-solid fa-location-dot"></i>
+                        <span>{oglas.lokacija || "Nepoznato"}</span>
                       </p>
                       <div
                         style={{
