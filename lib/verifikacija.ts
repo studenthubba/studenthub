@@ -19,6 +19,7 @@ export async function posaljiVerifikaciju(
   korisnikId: number,
   tip: "indeks" | "potvrda_o_upisu",
   file: File,
+  napomena?: string,
 ): Promise<{ error: string | null }> {
   const supabase = createClient();
 
@@ -29,7 +30,8 @@ export async function posaljiVerifikaciju(
     .from("verifikacije")
     .upload(fileName, file);
 
-  if (uploadError) return { error: "Upload nije uspio: " + uploadError.message };
+  if (uploadError)
+    return { error: "Upload nije uspio: " + uploadError.message };
 
   // 2. Javni URL
   const {
@@ -37,14 +39,27 @@ export async function posaljiVerifikaciju(
   } = supabase.storage.from("verifikacije").getPublicUrl(fileName);
 
   // 3. Upis u bazu
+  const payload: {
+    korisnik_id: number;
+    tip: "indeks" | "potvrda_o_upisu";
+    dokaz_url: string | null;
+    status: StatusVerifikacije;
+    napomena?: string;
+  } = {
+    korisnik_id: korisnikId,
+    tip: tip,
+    dokaz_url: publicUrl,
+    status: "na_cekanju",
+  };
+
+  const trimmedNapomena = napomena?.trim();
+  if (trimmedNapomena) {
+    payload.napomena = trimmedNapomena;
+  }
+
   const { error: dbError } = await supabase
     .from("verifikacije_studenata")
-    .insert({
-      korisnik_id: korisnikId,
-      tip: tip,
-      dokaz_url: publicUrl,
-      status: "na_cekanju",
-    });
+    .insert(payload);
 
   if (dbError) return { error: "Upis nije uspio: " + dbError.message };
   return { error: null };

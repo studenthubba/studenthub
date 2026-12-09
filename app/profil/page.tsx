@@ -5,6 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
+import {
+  dohvatiStatusVerifikacije,
+  posaljiVerifikaciju,
+} from "../../lib/verifikacija";
 import Header from "../Header";
 import EmptyState from "../components/EmptyState";
 
@@ -150,6 +154,9 @@ export default function ProfilPage() {
         if (oglasiData) setMojiOglasi(oglasiData);
 
         if (data.uloga === "student") {
+          const trenutniStatus = await dohvatiStatusVerifikacije(data.id);
+          setStatusVerifikacije(trenutniStatus);
+
           const { data: sacuvaniData } = await supabase
             .from("sacuvani_oglasi")
             .select(`id, oglas:oglas_id (id, naslov, cijena, tip, lokacija)`)
@@ -210,7 +217,10 @@ export default function ProfilPage() {
   };
 
   const handleZoomChange = (nextZoomValue: number) => {
-    const clampedZoom = Math.min(3, Math.max(1, Number(nextZoomValue.toFixed(2))));
+    const clampedZoom = Math.min(
+      3,
+      Math.max(1, Number(nextZoomValue.toFixed(2))),
+    );
     setZoom(clampedZoom);
     setOffset((prev) => clampOffset(prev.x, prev.y, clampedZoom));
   };
@@ -272,15 +282,23 @@ export default function ProfilPage() {
       if (!ctx) throw new Error("Canvas kontekst nije dostupan.");
 
       const scaleFactor = OUTPUT_SIZE / CROP_SIZE;
-      const drawW = img.naturalWidth * cropImageMeta.baseScale * zoom * scaleFactor;
-      const drawH = img.naturalHeight * cropImageMeta.baseScale * zoom * scaleFactor;
+      const drawW =
+        img.naturalWidth * cropImageMeta.baseScale * zoom * scaleFactor;
+      const drawH =
+        img.naturalHeight * cropImageMeta.baseScale * zoom * scaleFactor;
       const drawX = (OUTPUT_SIZE - drawW) / 2 + offset.x * scaleFactor;
       const drawY = (OUTPUT_SIZE - drawH) / 2 + offset.y * scaleFactor;
 
       ctx.clearRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
       ctx.save();
       ctx.beginPath();
-      ctx.arc(OUTPUT_SIZE / 2, OUTPUT_SIZE / 2, OUTPUT_SIZE / 2, 0, Math.PI * 2);
+      ctx.arc(
+        OUTPUT_SIZE / 2,
+        OUTPUT_SIZE / 2,
+        OUTPUT_SIZE / 2,
+        0,
+        Math.PI * 2,
+      );
       ctx.closePath();
       ctx.clip();
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
@@ -321,7 +339,9 @@ export default function ProfilPage() {
       }
     } catch (err) {
       alert(
-        err instanceof Error ? err.message : "Došlo je do greške pri obradi slike.",
+        err instanceof Error
+          ? err.message
+          : "Došlo je do greške pri obradi slike.",
       );
     } finally {
       setUploading(false);
@@ -370,6 +390,10 @@ export default function ProfilPage() {
       setVerifikacijaGreska("Molimo priložite oba dokumenta.");
       return;
     }
+    if (!profil?.id) {
+      setVerifikacijaGreska("Korisnički profil nije pronađen.");
+      return;
+    }
     const validirajFajl = (f: File) => {
       if (f.size > 5 * 1024 * 1024) return "Fajl je prevelik (max 5MB).";
       const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
@@ -385,9 +409,35 @@ export default function ProfilPage() {
     }
 
     setVerifikacijaSubmitting(true);
-    await new Promise((r) => setTimeout(r, 1200));
+    const resIndeks = await posaljiVerifikaciju(
+      profil.id,
+      "indeks",
+      verifikacijaIndeks,
+      verifikacijaNapomena,
+    );
+    if (resIndeks.error) {
+      setVerifikacijaSubmitting(false);
+      setVerifikacijaGreska(resIndeks.error);
+      return;
+    }
+
+    const resPotvrda = await posaljiVerifikaciju(
+      profil.id,
+      "potvrda_o_upisu",
+      verifikacijaPotvrda,
+      verifikacijaNapomena,
+    );
     setVerifikacijaSubmitting(false);
-    setStatusVerifikacije("na_cekanju");
+
+    if (resPotvrda.error) {
+      setVerifikacijaGreska(resPotvrda.error);
+      return;
+    }
+
+    const noviStatus = await dohvatiStatusVerifikacije(profil.id);
+    setStatusVerifikacije(
+      noviStatus === "nije_verificiran" ? "na_cekanju" : noviStatus,
+    );
     setModalVerifikacijaOpen(false);
     setVerifikacijaIndeks(null);
     setVerifikacijaPotvrda(null);
@@ -1330,7 +1380,14 @@ export default function ProfilPage() {
               </button>
             </div>
 
-            <p style={{ fontSize: 12, color: "#B0B0C0", margin: 0, textAlign: "center" }}>
+            <p
+              style={{
+                fontSize: 12,
+                color: "#B0B0C0",
+                margin: 0,
+                textAlign: "center",
+              }}
+            >
               Prevuci sliku unutar kruga i prilagodi zum.
             </p>
 
@@ -1450,7 +1507,9 @@ export default function ProfilPage() {
               </button>
             </div>
 
-            <div style={{ display: "flex", gap: 10, width: "100%", marginTop: 4 }}>
+            <div
+              style={{ display: "flex", gap: 10, width: "100%", marginTop: 4 }}
+            >
               <button
                 type="button"
                 onClick={() => setCropModalOpen(false)}
