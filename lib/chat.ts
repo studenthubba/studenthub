@@ -113,6 +113,15 @@ export async function kreirajCimerChatSobu(
 }
 
 /**
+ * Pronalazi ili kreira chat sobu između prijavljenog korisnika i odabranog kolege.
+ */
+export async function otvoriKolegaChatSobu(
+  sagovornikId: number,
+): Promise<{ sobaId: number | null; error: string | null }> {
+  return kreirajCimerChatSobu(sagovornikId);
+}
+
+/**
  * Šalje poruku u sobu. Vraća grešku ako nije uspjelo.
  */
 export async function posaljiPoruku(
