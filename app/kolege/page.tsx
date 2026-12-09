@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
+import { otvoriKolegaChatSobu } from "../../lib/chat";
 import Header from "../Header";
 import EmptyState from "../components/EmptyState";
 
@@ -32,6 +33,7 @@ export default function KolegePage() {
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [otvaranjeChatId, setOtvaranjeChatId] = useState<number | null>(null);
 
   // Filteri
   const [searchQuery, setSearchQuery] = useState("");
@@ -60,18 +62,20 @@ export default function KolegePage() {
       }
     }
 
-    const [{ data: studentiData }, { data: fakultetiData }] = await Promise.all([
-      supabase
-        .from("korisnici")
-        .select(
-          "id, ime, prezime, grad, slika_url, godina_studija, fakultet_id, fakulteti(naziv)",
-        )
-        .eq("uloga", "student")
-        .order("ime", { ascending: true }),
-      supabase.from("fakulteti").select("id, naziv").order("naziv", {
-        ascending: true,
-      }),
-    ]);
+    const [{ data: studentiData }, { data: fakultetiData }] = await Promise.all(
+      [
+        supabase
+          .from("korisnici")
+          .select(
+            "id, ime, prezime, grad, slika_url, godina_studija, fakultet_id, fakulteti(naziv)",
+          )
+          .eq("uloga", "student")
+          .order("ime", { ascending: true }),
+        supabase.from("fakulteti").select("id, naziv").order("naziv", {
+          ascending: true,
+        }),
+      ],
+    );
 
     if (studentiData) {
       const sviStudenti = studentiData as Kolega[];
@@ -175,9 +179,7 @@ export default function KolegePage() {
       }
 
       if (selectedGrad) {
-        if (
-          (kolega.grad || "").toLowerCase() !== selectedGrad.toLowerCase()
-        ) {
+        if ((kolega.grad || "").toLowerCase() !== selectedGrad.toLowerCase()) {
           return false;
         }
       }
@@ -202,18 +204,25 @@ export default function KolegePage() {
   };
 
   const imaAktivnihFiltera = Boolean(
-    searchQuery.trim() ||
-      selectedFakultet ||
-      selectedGodina ||
-      selectedGrad,
+    searchQuery.trim() || selectedFakultet || selectedGodina || selectedGrad,
   );
 
-  const handlePosaljiPoruku = (kolegaId: number) => {
+  const handlePosaljiPoruku = async (kolegaId: number) => {
     if (!currentKorisnikId) {
       alert("Prijavite se da biste poslali poruku kolegi.");
       return;
     }
-    router.push(`/poruke?userId=${kolegaId}`);
+
+    setOtvaranjeChatId(kolegaId);
+    const { sobaId, error } = await otvoriKolegaChatSobu(kolegaId);
+    setOtvaranjeChatId(null);
+
+    if (error || !sobaId) {
+      alert(error || "Nije moguće otvoriti chat sobu.");
+      return;
+    }
+
+    router.push(`/poruke?soba=${sobaId}`);
   };
 
   return (
@@ -278,7 +287,9 @@ export default function KolegePage() {
           color: #ffffff;
           font-size: 13.5px;
           outline: none;
-          transition: border-color 0.16s ease, box-shadow 0.16s ease;
+          transition:
+            border-color 0.16s ease,
+            box-shadow 0.16s ease;
         }
 
         .kolege-input:focus,
@@ -453,7 +464,9 @@ export default function KolegePage() {
           align-items: center;
           justify-content: center;
           gap: 8px;
-          transition: opacity 0.16s ease, transform 0.16s ease;
+          transition:
+            opacity 0.16s ease,
+            transform 0.16s ease;
         }
 
         .kolega-msg-btn:hover {
@@ -642,6 +655,7 @@ export default function KolegePage() {
               const fakultetNaziv = getFakultetNaziv(kolega);
               const godinaTekst = formatGodinaStudija(kolega.godina_studija);
               const gradTekst = kolega.grad || "Grad nije naveden";
+              const jeOtvaranje = otvaranjeChatId === kolega.id;
 
               return (
                 <article key={kolega.id} className="kolega-card">
@@ -651,9 +665,7 @@ export default function KolegePage() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={kolega.slika_url} alt={punoIme} />
                       ) : (
-                        <span>
-                          {getInicijali(kolega.ime, kolega.prezime)}
-                        </span>
+                        <span>{getInicijali(kolega.ime, kolega.prezime)}</span>
                       )}
                     </div>
 
@@ -680,10 +692,19 @@ export default function KolegePage() {
                   <button
                     type="button"
                     className="kolega-msg-btn"
+                    disabled={jeOtvaranje}
                     onClick={() => handlePosaljiPoruku(kolega.id)}
                   >
-                    <i className="fa-regular fa-comment-dots"></i>
-                    <span>Pošalji poruku</span>
+                    <i
+                      className={
+                        jeOtvaranje
+                          ? "fa-solid fa-spinner fa-spin"
+                          : "fa-regular fa-comment-dots"
+                      }
+                    ></i>
+                    <span>
+                      {jeOtvaranje ? "Otvaranje..." : "Pošalji poruku"}
+                    </span>
                   </button>
                 </article>
               );
