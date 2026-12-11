@@ -42,35 +42,25 @@ export default function ListingCard({
           position: relative;
         }
 
-        .listing-card.premium {
-          border-color: rgba(255, 215, 0, 0.52);
-          box-shadow: 0 10px 30px rgba(255, 215, 0, 0.14);
-        }
-
         .listing-card:hover {
           transform: translateY(-3px);
         }
 
-        .listing-card.premium:hover {
-          border-color: rgba(255, 215, 0, 0.85);
-          box-shadow: 0 14px 34px rgba(255, 215, 0, 0.22);
-        }
-
         .listing-premium-badge {
           position: absolute;
-          top: 12px;
-          right: 12px;
+          top: -12px;
+          right: 18px;
           background: linear-gradient(135deg, #ffd700, #ffa500);
           color: #1a1a1a;
-          padding: 4px 10px;
+          padding: 4px 12px;
           border-radius: 999px;
-          font-size: 10.5px;
+          font-size: 11px;
           font-weight: 800;
-          letter-spacing: 0.03em;
+          letter-spacing: 0.04em;
           display: inline-flex;
           align-items: center;
-          gap: 4px;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+          gap: 5px;
+          box-shadow: 0 4px 14px rgba(255, 215, 0, 0.42);
           z-index: 10;
           white-space: nowrap;
         }
@@ -89,10 +79,6 @@ export default function ListingCard({
           flex-shrink: 0;
         }
 
-        .listing-card.premium .listing-media-box {
-          background: rgba(255, 215, 0, 0.06);
-        }
-
         .listing-placeholder-icon {
           width: 58px;
           height: 58px;
@@ -106,12 +92,6 @@ export default function ListingCard({
           color: var(--primary-orange);
         }
 
-        .listing-card.premium .listing-placeholder-icon {
-          background: rgba(255, 215, 0, 0.15);
-          border-color: rgba(255, 215, 0, 0.42);
-          color: #ffd700;
-        }
-
         .listing-title {
           font-size: 18px;
           font-weight: 700;
@@ -119,10 +99,6 @@ export default function ListingCard({
           margin: 0 0 8px 0;
           color: #ffffff;
           overflow-wrap: anywhere;
-        }
-
-        .listing-card.premium .listing-title {
-          color: #ffd700;
         }
 
         .listing-location {
@@ -176,9 +152,9 @@ export default function ListingCard({
           }
 
           .listing-premium-badge {
-            top: 10px;
-            right: 10px;
-            padding: 3px 9px;
+            top: -10px;
+            right: 14px;
+            padding: 3px 10px;
             font-size: 10px;
           }
         }
@@ -187,6 +163,15 @@ export default function ListingCard({
       <Link
         href={`/oglas/${oglas.id}`}
         className={`listing-card ${jePremium ? "premium" : ""}`}
+        style={
+          jePremium
+            ? {
+                paddingTop: "24px",
+                border: "1.5px solid rgba(255, 215, 0, 0.6)",
+                boxShadow: "0 10px 30px rgba(255, 215, 0, 0.16)",
+              }
+            : undefined
+        }
       >
         {jePremium && (
           <div className="listing-premium-badge">
@@ -195,7 +180,17 @@ export default function ListingCard({
           </div>
         )}
 
-        <div className="listing-media-box">
+        <div
+          className="listing-media-box"
+          style={
+            jePremium
+              ? {
+                  background: "rgba(255, 215, 0, 0.06)",
+                  border: "1px solid rgba(255, 215, 0, 0.22)",
+                }
+              : undefined
+          }
+        >
           {prvaSlika ? (
             <Image
               src={prvaSlika}
@@ -205,21 +200,50 @@ export default function ListingCard({
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
             />
           ) : (
-            <div className="listing-placeholder-icon">
+            <div
+              className="listing-placeholder-icon"
+              style={
+                jePremium
+                  ? {
+                      background: "rgba(255, 215, 0, 0.16)",
+                      borderColor: "rgba(255, 215, 0, 0.48)",
+                      color: "#ffd700",
+                    }
+                  : undefined
+              }
+            >
               <i className={`fa-solid ${getIkona(oglas.tip)}`}></i>
             </div>
           )}
         </div>
 
         <div>
-          <h3 className="listing-title">{oglas.naslov}</h3>
+          <h3
+            className="listing-title"
+            style={{ color: jePremium ? "#ffd700" : "#ffffff" }}
+          >
+            {oglas.naslov}
+          </h3>
           <p className="listing-location">
             <i className="fa-solid fa-location-dot"></i>
             <span>{oglas.lokacija || "Nepoznato"}</span>
           </p>
           <div className="listing-tags">
             {oglas.cijena && (
-              <span className="listing-price-pill">{oglas.cijena} KM</span>
+              <span
+                className="listing-price-pill"
+                style={
+                  jePremium
+                    ? {
+                        background: "rgba(255, 215, 0, 0.15)",
+                        color: "#ffd700",
+                        borderColor: "rgba(255, 215, 0, 0.4)",
+                      }
+                    : undefined
+                }
+              >
+                {oglas.cijena} KM
+              </span>
             )}
           </div>
         </div>
