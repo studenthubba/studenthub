@@ -1,7 +1,6 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
@@ -9,8 +8,8 @@ import Header from "../Header";
 import Toast from "../components/Toast";
 import EmptyState from "../components/EmptyState";
 
-export default function PorukePage() {
-  const supabase = createClient();
+function PorukeContent() {
+  const supabase = useMemo(() => createClient(), []);
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -1096,5 +1095,19 @@ export default function PorukePage() {
         </Link>
       </nav>
     </>
+  );
+}
+
+export default function PorukePage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
+          Učitavanje poruka...
+        </div>
+      }
+    >
+      <PorukeContent />
+    </Suspense>
   );
 }
