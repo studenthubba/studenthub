@@ -562,8 +562,8 @@ export default function Header() {
 
         @media (max-width: 768px) {
           .mobile-bottom-nav {
-            display: flex !important;
-            justify-content: space-around;
+            display: grid !important;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
             align-items: center;
             position: fixed;
             bottom: 0;
@@ -572,8 +572,21 @@ export default function Header() {
             background: rgba(15, 15, 30, 0.95);
             backdrop-filter: blur(10px);
             border-top: 1px solid rgba(255, 255, 255, 0.1);
-            padding: 10px 0;
+            padding: 8px 2px;
             z-index: 9999;
+          }
+
+          .mobile-bottom-nav .nav-item,
+          .mobile-bottom-nav > button {
+            min-width: 0;
+            overflow: hidden;
+          }
+
+          .mobile-bottom-nav span {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
           }
         }
         @media (min-width: 769px) {
@@ -889,13 +902,13 @@ export default function Header() {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: "4px",
+            gap: "3px",
             color: pathname === "/" ? "var(--primary-orange)" : "#B0B0C0",
             textDecoration: "none",
-            fontSize: "11px",
+            fontSize: "9.5px",
           }}
         >
-          <i className="fa-solid fa-house" style={{ fontSize: "20px" }}></i>
+          <i className="fa-solid fa-house" style={{ fontSize: "17px" }}></i>
           <span>Početna</span>
         </Link>
 
@@ -906,15 +919,15 @@ export default function Header() {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: "4px",
+            gap: "3px",
             color:
               pathname === "/svioglasi" ? "var(--primary-orange)" : "#B0B0C0",
             textDecoration: "none",
-            fontSize: "11px",
+            fontSize: "9.5px",
           }}
         >
-          <i className="fa-solid fa-list-ul" style={{ fontSize: "20px" }}></i>
-          <span>Svi oglasi</span>
+          <i className="fa-solid fa-list-ul" style={{ fontSize: "17px" }}></i>
+          <span>Oglasi</span>
         </Link>
 
         <Link
@@ -924,15 +937,15 @@ export default function Header() {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: "4px",
+            gap: "3px",
             color: pathname === "/kolege" ? "var(--primary-orange)" : "#B0B0C0",
             textDecoration: "none",
-            fontSize: "11px",
+            fontSize: "9.5px",
           }}
         >
           <i
             className="fa-solid fa-user-group"
-            style={{ fontSize: "20px" }}
+            style={{ fontSize: "17px" }}
           ></i>
           <span>Kolege</span>
         </Link>
@@ -952,8 +965,8 @@ export default function Header() {
             <div
               style={{
                 background: "var(--primary-orange)",
-                width: "50px",
-                height: "50px",
+                width: "46px",
+                height: "46px",
                 borderRadius: "50%",
                 display: "flex",
                 alignItems: "center",
@@ -964,15 +977,15 @@ export default function Header() {
             >
               <i
                 className="fa-solid fa-plus"
-                style={{ color: "white", fontSize: "20px" }}
+                style={{ color: "white", fontSize: "18px" }}
               ></i>
             </div>
             <span
               style={{
                 color:
                   pathname === "/dodaj" ? "var(--primary-orange)" : "#B0B0C0",
-                fontSize: "11px",
-                marginTop: "4px",
+                fontSize: "9.5px",
+                marginTop: "3px",
               }}
             >
               Dodaj
@@ -991,8 +1004,8 @@ export default function Header() {
             <div
               style={{
                 background: "#B0B0C0",
-                width: "50px",
-                height: "50px",
+                width: "46px",
+                height: "46px",
                 borderRadius: "50%",
                 display: "flex",
                 alignItems: "center",
@@ -1002,12 +1015,32 @@ export default function Header() {
             >
               <i
                 className="fa-solid fa-plus"
-                style={{ color: "white", fontSize: "20px" }}
+                style={{ color: "white", fontSize: "18px" }}
               ></i>
             </div>
-            <span style={{ fontSize: "11px", marginTop: "4px" }}>Dodaj</span>
+            <span style={{ fontSize: "9.5px", marginTop: "3px" }}>Dodaj</span>
           </div>
         )}
+
+        <Link
+          href="/korpa"
+          className={`nav-item ${pathname === "/korpa" ? "active" : ""}`}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "3px",
+            color: pathname === "/korpa" ? "var(--primary-orange)" : "#B0B0C0",
+            textDecoration: "none",
+            fontSize: "9.5px",
+          }}
+        >
+          <i
+            className="fa-solid fa-cart-shopping"
+            style={{ fontSize: "17px" }}
+          ></i>
+          <span>Korpa</span>
+        </Link>
 
         <Link
           href="/poruke"
@@ -1016,15 +1049,15 @@ export default function Header() {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: "4px",
+            gap: "3px",
             color: pathname === "/poruke" ? "var(--primary-orange)" : "#B0B0C0",
             textDecoration: "none",
-            fontSize: "11px",
+            fontSize: "9.5px",
           }}
         >
           <i
             className="fa-solid fa-comment-dots"
-            style={{ fontSize: "20px" }}
+            style={{ fontSize: "17px" }}
           ></i>
           <span>Poruke</span>
         </Link>
@@ -1037,14 +1070,14 @@ export default function Header() {
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: "4px",
+              gap: "3px",
               color:
                 pathname === "/profil" ? "var(--primary-orange)" : "#B0B0C0",
               textDecoration: "none",
-              fontSize: "11px",
+              fontSize: "9.5px",
             }}
           >
-            <i className="fa-solid fa-user" style={{ fontSize: "20px" }}></i>
+            <i className="fa-solid fa-user" style={{ fontSize: "17px" }}></i>
             <span>Profil</span>
           </Link>
         ) : (
@@ -1058,16 +1091,16 @@ export default function Header() {
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: "4px",
+              gap: "3px",
               background: "transparent",
               border: "none",
               color: "#B0B0C0",
-              fontSize: "11px",
+              fontSize: "9.5px",
             }}
           >
             <i
               className="fa-solid fa-right-to-bracket"
-              style={{ fontSize: "20px" }}
+              style={{ fontSize: "17px" }}
             ></i>
             <span>Prijava</span>
           </button>

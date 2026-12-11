@@ -516,47 +516,57 @@ export default function ProfilPage() {
             style={{
               width: "120px",
               height: "120px",
-              borderRadius: "50%",
               position: "relative",
-              overflow: "hidden",
-              border: "4px solid rgba(255,255,255,0.1)",
-              boxShadow: "0 10px 30px rgba(255, 87, 34, 0.3)",
               marginBottom: "15px",
             }}
           >
-            {slikaUrl ? (
-              <Image
-                src={slikaUrl}
-                alt="Profil"
-                fill
-                style={{ objectFit: "cover" }}
-                sizes="120px"
-              />
-            ) : (
-              <div
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  backgroundColor: "#1E1E32",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: "50px",
-                  color: "white",
-                  fontWeight: "bold",
-                }}
-              >
-                {profil?.ime ? profil.ime.charAt(0).toUpperCase() : "K"}
-              </div>
-            )}
+            <div
+              style={{
+                width: "100%",
+                height: "100%",
+                borderRadius: "50%",
+                position: "relative",
+                overflow: "hidden",
+                border: "4px solid rgba(255,255,255,0.1)",
+                boxShadow: "0 10px 30px rgba(255, 87, 34, 0.3)",
+              }}
+            >
+              {slikaUrl ? (
+                <Image
+                  src={slikaUrl}
+                  alt="Profil"
+                  fill
+                  style={{ objectFit: "cover" }}
+                  sizes="120px"
+                />
+              ) : (
+                <div
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    backgroundColor: "#1E1E32",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "50px",
+                    color: "white",
+                    fontWeight: "bold",
+                  }}
+                >
+                  {profil?.ime ? profil.ime.charAt(0).toUpperCase() : "K"}
+                </div>
+              )}
+            </div>
 
             {/* DUGME ZA KAMERU */}
-            <div
+            <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
+              aria-label="Promijeni profilnu sliku"
               style={{
                 position: "absolute",
-                bottom: "-5px",
-                right: "-5px",
+                bottom: "2px",
+                right: "2px",
                 background: "#FF5722",
                 border: "3px solid #0a0a16",
                 width: "38px",
@@ -569,6 +579,7 @@ export default function ProfilPage() {
                 fontSize: "16px",
                 cursor: "pointer",
                 zIndex: 10,
+                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.45)",
               }}
             >
               {uploading ? (
@@ -576,7 +587,7 @@ export default function ProfilPage() {
               ) : (
                 <i className="fa-solid fa-camera"></i>
               )}
-            </div>
+            </button>
             <input
               type="file"
               ref={fileInputRef}
