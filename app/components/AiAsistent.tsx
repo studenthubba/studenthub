@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 
 interface Poruka {
   id: string;
@@ -10,28 +10,10 @@ interface Poruka {
 }
 
 const BRZI_PRIJEDLOZI = [
-  "Kako da pronađem stan ili cimera na platformi?",
-  "Gdje mogu podijeliti ili pronaći skripte i oglase?",
+  "Napravi kratak oglas za cimera sa budžetom do 300 KM.",
   "Koji su najbolji savjeti za organizaciju učenja tokom ispitnog roka?",
+  "Preporuči mi aktuelne oglase ili skripte na platformi.",
 ];
-
-function generisiOdgovor(pitanje: string): string {
-  const q = pitanje.toLowerCase();
-
-  if (q.includes("cimer") || q.includes("stan")) {
-    return "Za pronalaženje stana ili cimera možeš pogledati sekciju **Svi oglasi** (kategorija stanova) ili otići na **Cimeri**, gdje popuniš svoj budžet, navike i preferencije te pretražuješ studente po filterima.";
-  }
-
-  if (q.includes("skript") || q.includes("oglas") || q.includes("dodaj")) {
-    return "Nove oglase, skripte ili ponude možeš objaviti klikom na **Dodaj** u navigaciji, a postojeće ponude i materijale možeš pretraživati kroz **Svi oglasi** i **Forum**.";
-  }
-
-  if (q.includes("učenj") || q.includes("ispit") || q.includes("savjet")) {
-    return "Podijeli gradivo na manje cjeline po danima, napravi kratke teze za svaku oblast i redovno provjeravaj razumijevanje na primjerima — kratke pauze između blokova učenja čuvaju fokus.";
-  }
-
-  return "Tu sam da ti pomognem oko snalaženja na StudentHub-u (oglasi, cimeri, kolege, poruke) i studentskih savjeta. Postavi konkretno pitanje ili klikni jedan od prijedloga iznad.";
-}
 
 function trenutnoVrijeme(): string {
   return new Date().toLocaleTimeString("bs-BA", {
@@ -40,23 +22,104 @@ function trenutnoVrijeme(): string {
   });
 }
 
+function renderInlineFormatting(text: string): React.ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g).filter(Boolean);
+
+  return tokens.map((token, index) => {
+    if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
+      return <strong key={index}>{token.slice(2, -2)}</strong>;
+    }
+    if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
+      return <em key={index}>{token.slice(1, -1)}</em>;
+    }
+    return <React.Fragment key={index}>{token}</React.Fragment>;
+  });
+}
+
+function renderFormattedMessage(rawText: string): React.ReactNode {
+  const lines = rawText.split("\n");
+  const blocks: React.ReactNode[] = [];
+  let listItems: string[] = [];
+
+  const flushList = (keyPrefix: string) => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul
+        key={`${keyPrefix}-ul`}
+        style={{
+          margin: "4px 0 6px 0",
+          paddingLeft: "18px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "4px",
+        }}
+      >
+        {listItems.map((item, idx) => (
+          <li key={idx} style={{ lineHeight: 1.4 }}>
+            {renderInlineFormatting(item)}
+          </li>
+        ))}
+      </ul>,
+    );
+    listItems = [];
+  };
+
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    const bulletMatch = trimmed.match(/^(?:[-•]|\*)\s+(.*)$/);
+
+    if (bulletMatch) {
+      listItems.push(bulletMatch[1]);
+      return;
+    }
+
+    flushList(`line-${idx}`);
+
+    if (!trimmed) {
+      blocks.push(<div key={`sp-${idx}`} style={{ height: "6px" }} />);
+      return;
+    }
+
+    blocks.push(
+      <div key={`p-${idx}`} style={{ lineHeight: 1.45 }}>
+        {renderInlineFormatting(line)}
+      </div>,
+    );
+  });
+
+  flushList("end");
+
+  return <>{blocks}</>;
+}
+
 export default function AiAsistent() {
   const [otvoreno, setOtvoreno] = useState(false);
   const [unos, setUnos] = useState("");
   const [kucaOdgovor, setKucaOdgovor] = useState(false);
+  const [poslatPrviPrompt, setPoslatPrviPrompt] = useState(false);
+  const [panelSize, setPanelSize] = useState({ width: 390, height: 520 });
+
   const [poruke, setPoruke] = useState<Poruka[]>([
     {
       id: "welcome-1",
       uloga: "assistant",
       tekst:
-        "Zdravo! Ja sam tvoj StudentHub AI asistent. Kako ti mogu pomoći danas?",
+        "Zdravo! Ja sam tvoj StudentHub AI asistent. Mogu ti pomoći oko pisanja oglasa, preporuka oglasa i studentskih savjeta. Kako ti mogu pomoći danas?",
       vrijeme: trenutnoVrijeme(),
     },
   ]);
 
   const krajListeRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const porukeRef = useRef<Poruka[]>(poruke);
+  porukeRef.current = poruke;
+
+  const resizeStateRef = useRef<{
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
 
   useEffect(() => {
     if (otvoreno) {
@@ -65,15 +128,59 @@ export default function AiAsistent() {
     }
   }, [poruke, kucaOdgovor, otvoreno]);
 
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
+  const handleResizeMove = useCallback((e: PointerEvent) => {
+    const state = resizeStateRef.current;
+    if (!state) return;
+
+    const deltaX = state.startX - e.clientX;
+    const deltaY = state.startY - e.clientY;
+
+    const maxWidth = Math.max(320, Math.round(window.innerWidth * 0.65));
+    const maxHeight = Math.max(360, Math.round(window.innerHeight * 0.78));
+
+    const nextWidth = Math.min(
+      maxWidth,
+      Math.max(340, state.startWidth + deltaX),
+    );
+    const nextHeight = Math.min(
+      maxHeight,
+      Math.max(380, state.startHeight + deltaY),
+    );
+
+    setPanelSize({ width: nextWidth, height: nextHeight });
   }, []);
 
-  const posaljiPitanje = (tekstPitanja: string) => {
+  const stopResize = useCallback(() => {
+    resizeStateRef.current = null;
+    window.removeEventListener("pointermove", handleResizeMove);
+    window.removeEventListener("pointerup", stopResize);
+  }, [handleResizeMove]);
+
+  useEffect(() => {
+    return () => {
+      window.removeEventListener("pointermove", handleResizeMove);
+      window.removeEventListener("pointerup", stopResize);
+    };
+  }, [handleResizeMove, stopResize]);
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    resizeStateRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startWidth: panelSize.width,
+      startHeight: panelSize.height,
+    };
+    window.addEventListener("pointermove", handleResizeMove);
+    window.addEventListener("pointerup", stopResize);
+  };
+
+  const posaljiPitanje = async (tekstPitanja: string) => {
     const cistTekst = tekstPitanja.trim();
     if (!cistTekst || kucaOdgovor) return;
+
+    setPoslatPrviPrompt(true);
 
     const korisnickaPoruka: Poruka = {
       id: `u-${Date.now()}`,
@@ -82,22 +189,70 @@ export default function AiAsistent() {
       vrijeme: trenutnoVrijeme(),
     };
 
+    const istorijaZaSlanje = porukeRef.current
+      .filter((m) => m.id !== "welcome-1")
+      .slice(-8)
+      .map((m) => ({
+        role: m.uloga,
+        content: m.tekst,
+      }));
+
     setPoruke((prev) => [...prev, korisnickaPoruka]);
     setUnos("");
     setKucaOdgovor(true);
 
-    const odgovorTekst = generisiOdgovor(cistTekst);
+    try {
+      const response = await fetch("/api/ai", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          poruka: cistTekst,
+          istorija: istorijaZaSlanje,
+        }),
+      });
 
-    timeoutRef.current = setTimeout(() => {
-      const botPoruka: Poruka = {
-        id: `a-${Date.now()}`,
-        uloga: "assistant",
-        tekst: odgovorTekst,
-        vrijeme: trenutnoVrijeme(),
-      };
-      setPoruke((prev) => [...prev, botPoruka]);
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data?.odgovor) {
+        const porukaGreske =
+          data?.error ||
+          "Došlo je do greške pri dobijanju odgovora od AI asistenta. Pokušaj ponovo.";
+        setPoruke((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            uloga: "assistant",
+            tekst: porukaGreske,
+            vrijeme: trenutnoVrijeme(),
+          },
+        ]);
+      } else {
+        setPoruke((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            uloga: "assistant",
+            tekst: String(data.odgovor),
+            vrijeme: trenutnoVrijeme(),
+          },
+        ]);
+      }
+    } catch {
+      setPoruke((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          uloga: "assistant",
+          tekst:
+            "Mrežna greška pri povezivanju sa AI asistentom. Provjeri vezu i pokušaj ponovo.",
+          vrijeme: trenutnoVrijeme(),
+        },
+      ]);
+    } finally {
       setKucaOdgovor(false);
-    }, 450);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -159,12 +314,10 @@ export default function AiAsistent() {
           position: fixed;
           bottom: 92px;
           right: 24px;
-          width: 370px;
           max-width: calc(100vw - 32px);
-          height: 490px;
-          max-height: calc(100vh - 130px);
+          max-height: calc(100vh - 120px);
           border-radius: 22px;
-          background: rgba(14, 16, 34, 0.92);
+          background: rgba(14, 16, 34, 0.94);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
           border: 1px solid rgba(255, 255, 255, 0.12);
@@ -176,6 +329,31 @@ export default function AiAsistent() {
           flex-direction: column;
           overflow: hidden;
           animation: aiWidgetFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .ai-resize-handle {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 22px;
+          height: 22px;
+          cursor: nwse-resize;
+          z-index: 10;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: rgba(255, 255, 255, 0.45);
+          font-size: 10px;
+          border-bottom-right-radius: 10px;
+          background: rgba(255, 255, 255, 0.03);
+          transition:
+            color 0.15s ease,
+            background 0.15s ease;
+        }
+
+        .ai-resize-handle:hover {
+          color: #ff8547;
+          background: rgba(255, 87, 34, 0.18);
         }
 
         .ai-chat-header {
@@ -264,7 +442,7 @@ export default function AiAsistent() {
         .ai-msg-row {
           display: flex;
           flex-direction: column;
-          max-width: 85%;
+          max-width: 88%;
           gap: 3px;
         }
 
@@ -284,6 +462,16 @@ export default function AiAsistent() {
           font-size: 13px;
           line-height: 1.45;
           word-break: break-word;
+        }
+
+        .ai-msg-bubble strong {
+          font-weight: 700;
+          color: #ffffff;
+        }
+
+        .ai-msg-bubble em {
+          font-style: italic;
+          color: #d8d8ea;
         }
 
         .ai-msg-row.user .ai-msg-bubble {
@@ -401,7 +589,9 @@ export default function AiAsistent() {
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
-          transition: opacity 0.15s ease, transform 0.15s ease;
+          transition:
+            opacity 0.15s ease,
+            transform 0.15s ease;
         }
 
         .ai-send-btn:hover:not(:disabled) {
@@ -425,9 +615,13 @@ export default function AiAsistent() {
           .ai-chat-panel {
             bottom: 136px;
             right: 16px;
-            width: calc(100vw - 32px);
-            height: 440px;
+            width: calc(100vw - 32px) !important;
+            height: 440px !important;
             max-height: calc(100vh - 160px);
+          }
+
+          .ai-resize-handle {
+            display: none;
           }
         }
       `}</style>
@@ -435,9 +629,22 @@ export default function AiAsistent() {
       {otvoreno && (
         <section
           className="ai-chat-panel"
+          style={{
+            width: `${panelSize.width}px`,
+            height: `${panelSize.height}px`,
+          }}
           aria-label="StudentHub AI asistent"
           role="dialog"
         >
+          <div
+            className="ai-resize-handle"
+            onPointerDown={startResize}
+            title="Povuci za promjenu veličine"
+            aria-label="Promijeni veličinu chat prozora"
+          >
+            <i className="fa-solid fa-up-right-and-down-left-from-center"></i>
+          </div>
+
           <div className="ai-chat-header">
             <div className="ai-header-info">
               <div className="ai-avatar-badge">
@@ -462,7 +669,11 @@ export default function AiAsistent() {
           <div className="ai-messages">
             {poruke.map((msg) => (
               <div key={msg.id} className={`ai-msg-row ${msg.uloga}`}>
-                <div className="ai-msg-bubble">{msg.tekst}</div>
+                <div className="ai-msg-bubble">
+                  {msg.uloga === "assistant"
+                    ? renderFormattedMessage(msg.tekst)
+                    : msg.tekst}
+                </div>
                 <span className="ai-msg-time">{msg.vrijeme}</span>
               </div>
             ))}
@@ -482,22 +693,24 @@ export default function AiAsistent() {
             <div ref={krajListeRef} />
           </div>
 
-          <div className="ai-suggestions">
-            <span className="ai-suggestions-label">Brzi prijedlozi:</span>
-            <div className="ai-suggestions-list">
-              {BRZI_PRIJEDLOZI.map((prijedlog) => (
-                <button
-                  key={prijedlog}
-                  type="button"
-                  className="ai-chip-btn"
-                  disabled={kucaOdgovor}
-                  onClick={() => posaljiPitanje(prijedlog)}
-                >
-                  {prijedlog}
-                </button>
-              ))}
+          {!poslatPrviPrompt && (
+            <div className="ai-suggestions">
+              <span className="ai-suggestions-label">Brzi prijedlozi:</span>
+              <div className="ai-suggestions-list">
+                {BRZI_PRIJEDLOZI.map((prijedlog) => (
+                  <button
+                    key={prijedlog}
+                    type="button"
+                    className="ai-chip-btn"
+                    disabled={kucaOdgovor}
+                    onClick={() => posaljiPitanje(prijedlog)}
+                  >
+                    {prijedlog}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <form className="ai-input-form" onSubmit={handleSubmit}>
             <input
@@ -526,9 +739,7 @@ export default function AiAsistent() {
         type="button"
         className="ai-fab-btn"
         onClick={() => setOtvoreno((prev) => !prev)}
-        aria-label={
-          otvoreno ? "Sakrij AI asistenta" : "Otvori AI asistenta"
-        }
+        aria-label={otvoreno ? "Sakrij AI asistenta" : "Otvori AI asistenta"}
         title={otvoreno ? "Zatvori AI asistenta" : "Pitaj AI asistenta"}
       >
         <i
