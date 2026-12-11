@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Header from "../Header";
 import ListingCard from "../components/ListingCard";
@@ -28,15 +29,22 @@ const KATEGORIJA_RUTE: Record<
   },
 };
 
-export default function SviOglasiPage() {
+function SviOglasiContent() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get("q") || "";
+
   const [aktivniFilter, setAktivniFilter] = useState("svi");
-  const [pretraga, setPretraga] = useState("");
+  const [pretraga, setPretraga] = useState(initialQuery);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [oglasi, setOglasi] = useState<any[]>([]);
   const [premiumIds, setPremiumIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
 
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
+
+  useEffect(() => {
+    setPretraga(initialQuery);
+  }, [initialQuery]);
 
   useEffect(() => {
     const fetchOglasi = async () => {
@@ -546,5 +554,21 @@ export default function SviOglasiPage() {
         </Link>
       </nav>
     </>
+  );
+}
+
+export default function SviOglasiPage() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          style={{ color: "white", textAlign: "center", marginTop: "100px" }}
+        >
+          Učitavanje oglasa...
+        </div>
+      }
+    >
+      <SviOglasiContent />
+    </Suspense>
   );
 }

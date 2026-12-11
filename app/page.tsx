@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase";
 
 export default function Home() {
+  const router = useRouter();
+  const [pretraga, setPretraga] = useState("");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [najnovijiOglasi, setNajnovijiOglasi] = useState<any[]>([]);
   const [premiumIds, setPremiumIds] = useState<Set<number>>(new Set());
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   useEffect(() => {
     const checkUser = async () => {
@@ -40,7 +43,8 @@ export default function Home() {
           const bPrem = ids.has(b.id) ? 1 : 0;
           if (aPrem !== bPrem) return bPrem - aPrem;
           return (
-            new Date(b.datum_objave).getTime() - new Date(a.datum_objave).getTime()
+            new Date(b.datum_objave).getTime() -
+            new Date(a.datum_objave).getTime()
           );
         });
 
@@ -52,8 +56,35 @@ export default function Home() {
     fetchOglasi();
   }, [supabase]);
 
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const cistUpit = pretraga.trim();
+    if (!cistUpit) {
+      router.push("/svioglasi");
+      return;
+    }
+    router.push(`/svioglasi?q=${encodeURIComponent(cistUpit)}`);
+  };
+
   return (
     <>
+      <style jsx>{`
+        @media (max-width: 640px) {
+          .main-content {
+            padding-bottom: 96px;
+          }
+
+          .search-container input {
+            min-width: 0;
+            font-size: 14px;
+          }
+
+          .search-container .search-btn {
+            flex-shrink: 0;
+          }
+        }
+      `}</style>
+
       <div className="background-shapes">
         <div className="shape shape-1"></div>
         <div className="shape shape-2"></div>
@@ -69,14 +100,18 @@ export default function Home() {
               {user?.user_metadata?.ime ? `, ${user.user_metadata.ime}` : ""}.
             </p>
           </div>
-          <div className="search-container">
+          <form className="search-container" onSubmit={handleSearch}>
             <i className="fa-solid fa-magnifying-glass"></i>
             <input
               type="text"
+              value={pretraga}
+              onChange={(e) => setPretraga(e.target.value)}
               placeholder="Šta tražiš danas? (npr. Stan na Koševu...)"
             />
-            <button className="search-btn">Pretraži</button>
-          </div>
+            <button type="submit" className="search-btn">
+              Pretraži
+            </button>
+          </form>
         </section>
 
         <section className="categories-section">
