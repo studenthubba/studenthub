@@ -6,6 +6,8 @@ import { createClient } from "../../lib/supabase";
 import Toast from "../components/Toast";
 import Header from "../Header";
 
+const MAX_SLIKA_BAJTOVA = 5 * 1024 * 1024; // 5 MB
+
 export default function DodajOglasPage() {
   const [loading, setLoading] = useState(false);
   const [tipOglasa, setTipOglasa] = useState("");
@@ -50,6 +52,32 @@ export default function DodajOglasPage() {
     };
     provjeriUlogu();
   }, [supabase]);
+
+  const handleOdabirSlike = (file: File | undefined) => {
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setSlika(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setToast({
+        message: "Dozvoljeni su samo slikovni fajlovi (JPG, PNG, WEBP...).",
+        type: "error",
+      });
+      return;
+    }
+
+    if (file.size > MAX_SLIKA_BAJTOVA) {
+      setSlika(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setToast({
+        message: "Slika ne može biti veća od 5 MB.",
+        type: "error",
+      });
+      return;
+    }
+
+    setSlika(file);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -104,7 +132,7 @@ Sati rada dnevno: ${satiDnevno}h
 
     const { data: korisnik } = await supabase
       .from("korisnici")
-      .select("id")
+      .select("id, uloga")
       .eq("auth_user_id", user.id)
       .single();
     if (!korisnik) {
@@ -116,8 +144,9 @@ Sati rada dnevno: ${satiDnevno}h
       return;
     }
 
+    const jeKorisnikFirma = korisnik.uloga === "firma";
     let tipOglasaDB = "stan";
-    if (tipOglasa === "poslovi") tipOglasaDB = "posao";
+    if (jeKorisnikFirma || tipOglasa === "poslovi") tipOglasaDB = "posao";
     if (tipOglasa === "skripte") tipOglasaDB = "skripta";
 
     const premiumDo = new Date();
@@ -150,25 +179,47 @@ Sati rada dnevno: ${satiDnevno}h
       return;
     }
 
+    let upozorenjeSlike: string | null = null;
+
     if (slika && noviOglas) {
-      const fileExt = slika.name.split(".").pop();
+      const fileExt = slika.name.split(".").pop()?.toLowerCase() || "jpg";
       const fileName = `${korisnik.id}/${Date.now()}.${fileExt}`;
       const { error: uploadError } = await supabase.storage
         .from("oglasi-slike")
         .upload(fileName, slika);
-      if (!uploadError) {
+
+      if (uploadError) {
+        upozorenjeSlike =
+          "Oglas je objavljen, ali upload slike nije uspio: " +
+          uploadError.message;
+      } else {
         const {
           data: { publicUrl },
         } = supabase.storage.from("oglasi-slike").getPublicUrl(fileName);
-        await supabase.from("oglasi_slike").insert({
-          oglas_id: noviOglas.id,
-          slika_url: publicUrl,
-          redoslijed: 0,
-        });
+
+        const { error: slikeInsertError } = await supabase
+          .from("oglasi_slike")
+          .insert({
+            oglas_id: noviOglas.id,
+            slika_url: publicUrl,
+            redoslijed: 0,
+          });
+
+        if (slikeInsertError) {
+          upozorenjeSlike =
+            "Oglas je objavljen, ali slika nije sačuvana u bazi: " +
+            slikeInsertError.message;
+        }
       }
     }
 
-    setToast({ message: "Oglas uspješno objavljen!", type: "success" });
+    if (upozorenjeSlike) {
+      setToast({ message: upozorenjeSlike, type: "info" });
+    } else {
+      setToast({ message: "Oglas uspješno objavljen!", type: "success" });
+    }
+
+    router.refresh();
     setTimeout(() => {
       router.push("/svioglasi");
     }, 1500);
@@ -777,10 +828,7 @@ Sati rada dnevno: ${satiDnevno}h
                   accept="image/*"
                   style={{ display: "none" }}
                   ref={fileInputRef}
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files[0])
-                      setSlika(e.target.files[0]);
-                  }}
+                  onChange={(e) => handleOdabirSlike(e.target.files?.[0])}
                 />
               </div>
             </div>
