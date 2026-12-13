@@ -16,6 +16,23 @@ import EmptyState from "./components/EmptyState";
 
 type UserRole = "student" | "firma" | "admin";
 
+export interface OpenAuthModalDetail {
+  tab?: "login" | "register";
+  message?: string;
+  onClose?: () => void;
+}
+
+export const AUTH_MODAL_EVENT = "studenthub:open-auth-modal";
+
+export function openAuthModal(detail?: OpenAuthModalDetail) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<OpenAuthModalDetail>(AUTH_MODAL_EVENT, {
+      detail: detail ?? {},
+    }),
+  );
+}
+
 const isValidRole = (role: unknown): role is UserRole =>
   role === "student" || role === "firma" || role === "admin";
 
@@ -26,6 +43,9 @@ export default function Header() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authPromptMessage, setAuthPromptMessage] = useState<string | null>(
+    null,
+  );
   const [tipNaloga, setTipNaloga] = useState<"student" | "firma">("student");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
@@ -40,6 +60,60 @@ export default function Header() {
   const [korisnikId, setKorisnikId] = useState<number | null>(null);
   const [neprocitane, setNeprocitane] = useState(0);
   const notifRef = useRef<HTMLDivElement>(null);
+  const modalOnCloseRef = useRef<(() => void) | null>(null);
+  const isModalOpenRef = useRef(false);
+  const lastAuthEventRef = useRef<{ signature: string; at: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    isModalOpenRef.current = isModalOpen;
+  }, [isModalOpen]);
+
+  const closeAuthModal = (triggerCallback = true) => {
+    const callback = modalOnCloseRef.current;
+    modalOnCloseRef.current = null;
+    isModalOpenRef.current = false;
+    setIsModalOpen(false);
+    setAuthPromptMessage(null);
+
+    if (triggerCallback && callback) {
+      callback();
+    }
+  };
+
+  // Globalni event za otvaranje auth modala sa drugih stranica/komponenti
+  useEffect(() => {
+    const handleOpenAuthEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<OpenAuthModalDetail>;
+      const detail = customEvent.detail;
+      const nextTab = detail?.tab ?? "login";
+      const nextMessage = detail?.message ?? null;
+      const signature = `${nextTab}::${nextMessage ?? ""}`;
+      const now = Date.now();
+
+      if (
+        isModalOpenRef.current ||
+        (lastAuthEventRef.current &&
+          lastAuthEventRef.current.signature === signature &&
+          now - lastAuthEventRef.current.at < 350)
+      ) {
+        return;
+      }
+
+      lastAuthEventRef.current = { signature, at: now };
+      modalOnCloseRef.current = detail?.onClose ?? null;
+      setAuthTab(nextTab);
+      setAuthPromptMessage(nextMessage);
+      isModalOpenRef.current = true;
+      setIsModalOpen(true);
+    };
+
+    window.addEventListener(AUTH_MODAL_EVENT, handleOpenAuthEvent);
+    return () => {
+      window.removeEventListener(AUTH_MODAL_EVENT, handleOpenAuthEvent);
+    };
+  }, []);
 
   // Zatvaranje dropdown-a klikom van njega ili na Escape
   useEffect(() => {
@@ -54,6 +128,9 @@ export default function Header() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setNotifOpen(false);
+        if (isModalOpenRef.current) {
+          closeAuthModal(true);
+        }
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -212,7 +289,7 @@ export default function Header() {
     if (error) alert("Greška: " + error.message);
     else {
       alert("Uspješno ste prijavljeni!");
-      setIsModalOpen(false);
+      closeAuthModal(false);
       window.location.reload();
     }
   };
@@ -275,7 +352,6 @@ export default function Header() {
     }
   };
 
-  // Označavanje pojedinačne notifikacije kao pročitane
   const oznaciKaoProcitano = async (id: number) => {
     const notifikacija = notifikacije.find((n) => n.id === id);
 
@@ -297,7 +373,6 @@ export default function Header() {
     }
   };
 
-  // Označavanje svih notifikacija kao pročitanih
   const oznaciSveProcitano = async () => {
     if (korisnikId === null || neprocitane === 0) return;
 
@@ -309,15 +384,15 @@ export default function Header() {
 
   const formatirajVrijeme = (datum: string) => {
     const d = new Date(datum);
-    return d.toLocaleDateString("bs-BA", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    if (Number.isNaN(d.getTime())) return "";
+    const dan = String(d.getDate()).padStart(2, "0");
+    const mjesec = String(d.getMonth() + 1).padStart(2, "0");
+    const godina = d.getFullYear();
+    const sati = String(d.getHours()).padStart(2, "0");
+    const minute = String(d.getMinutes()).padStart(2, "0");
+    return `${dan}.${mjesec}.${godina}. ${sati}:${minute}`;
   };
 
-  // Pomoćna funkcija za određivanje ikonice na osnovu naslova
   const getIkonica = (naslov: string) => {
     const n = naslov.toLowerCase();
     if (n.includes("poruk"))
@@ -363,6 +438,27 @@ export default function Header() {
             opacity: 1;
             transform: translateY(0) scale(1);
           }
+        }
+
+        .auth-prompt-banner {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 14px;
+          margin-bottom: 16px;
+          border-radius: 12px;
+          background: rgba(255, 87, 34, 0.14);
+          border: 1px solid rgba(255, 87, 34, 0.42);
+          color: #ffd6c7;
+          font-size: 13px;
+          line-height: 1.45;
+          text-align: left;
+        }
+
+        .auth-prompt-banner i {
+          color: var(--primary-orange, #ff5722);
+          font-size: 15px;
+          flex-shrink: 0;
         }
 
         .notif-bell-btn.open {
@@ -655,6 +751,8 @@ export default function Header() {
                   type="button"
                   className="btn-login"
                   onClick={() => {
+                    modalOnCloseRef.current = null;
+                    setAuthPromptMessage(null);
                     setIsModalOpen(true);
                     setAuthTab("login");
                   }}
@@ -665,6 +763,8 @@ export default function Header() {
                   type="button"
                   className="btn-register"
                   onClick={() => {
+                    modalOnCloseRef.current = null;
+                    setAuthPromptMessage(null);
                     setIsModalOpen(true);
                     setAuthTab("register");
                   }}
@@ -1084,6 +1184,8 @@ export default function Header() {
           <button
             type="button"
             onClick={() => {
+              modalOnCloseRef.current = null;
+              setAuthPromptMessage(null);
               setIsModalOpen(true);
               setAuthTab("login");
             }}
@@ -1111,14 +1213,14 @@ export default function Header() {
       <div
         className={`modal-overlay ${isModalOpen ? "show" : ""}`}
         onClick={(e) => {
-          if (e.target === e.currentTarget) setIsModalOpen(false);
+          if (e.target === e.currentTarget) closeAuthModal(true);
         }}
       >
         <div className="modal-content">
           <button
             type="button"
             className="modal-close"
-            onClick={() => setIsModalOpen(false)}
+            onClick={() => closeAuthModal(true)}
           >
             <i className="fa-solid fa-xmark"></i>
           </button>
@@ -1126,6 +1228,13 @@ export default function Header() {
             <h2>Dobrodošli na StudentHub</h2>
             <p>Prijavi se ili napravi novi nalog.</p>
           </div>
+
+          {authPromptMessage && (
+            <div className="auth-prompt-banner" role="status">
+              <i className="fa-solid fa-circle-info"></i>
+              <span>{authPromptMessage}</span>
+            </div>
+          )}
 
           <div className="auth-tabs">
             <button

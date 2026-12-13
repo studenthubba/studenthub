@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import { otvoriKolegaChatSobu } from "../../lib/chat";
-import Header from "../Header";
+import Header, { openAuthModal } from "../Header";
 import EmptyState from "../components/EmptyState";
 
 interface Fakultet {
@@ -26,9 +26,11 @@ interface Kolega {
 export default function KolegePage() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  const authModalOpenedRef = useRef(false);
 
   const [kolege, setKolege] = useState<Kolega[]>([]);
   const [fakulteti, setFakulteti] = useState<Fakultet[]>([]);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [currentKorisnikId, setCurrentKorisnikId] = useState<number | null>(
     null,
   );
@@ -48,6 +50,9 @@ export default function KolegePage() {
       data: { session },
     } = await supabase.auth.getSession();
 
+    const authenticated = Boolean(session?.user);
+    setIsAuthenticated(authenticated);
+
     let mojId: number | null = null;
     if (session?.user) {
       const { data: mojProfil } = await supabase
@@ -60,6 +65,8 @@ export default function KolegePage() {
         mojId = mojProfil.id;
         setCurrentKorisnikId(mojProfil.id);
       }
+    } else {
+      setCurrentKorisnikId(null);
     }
 
     const [{ data: studentiData }, { data: fakultetiData }] = await Promise.all(
@@ -95,6 +102,27 @@ export default function KolegePage() {
   useEffect(() => {
     ucitajPodatke();
   }, [ucitajPodatke]);
+
+  useEffect(() => {
+    if (isAuthenticated === true) {
+      authModalOpenedRef.current = false;
+      return;
+    }
+
+    if (isAuthenticated !== false || authModalOpenedRef.current) return;
+    authModalOpenedRef.current = true;
+
+    const timer = setTimeout(() => {
+      openAuthModal({
+        tab: "login",
+        message:
+          "Prijavi se ili napravi studentski nalog da vidiš i kontaktiraš kolege.",
+        onClose: () => router.push("/"),
+      });
+    }, 50);
+
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, router]);
 
   const gradovi = useMemo(() => {
     const lista = kolege
@@ -209,7 +237,11 @@ export default function KolegePage() {
 
   const handlePosaljiPoruku = async (kolegaId: number) => {
     if (!currentKorisnikId) {
-      alert("Prijavite se da biste poslali poruku kolegi.");
+      openAuthModal({
+        tab: "login",
+        message: "Prijavi se ili napravi nalog da pošalješ poruku kolegi.",
+        onClose: () => router.push("/"),
+      });
       return;
     }
 
@@ -225,6 +257,8 @@ export default function KolegePage() {
     router.push(`/poruke?soba=${sobaId}`);
   };
 
+  const jeZakljucano = isAuthenticated === false;
+
   return (
     <>
       <style jsx>{`
@@ -234,6 +268,27 @@ export default function KolegePage() {
           padding: 28px 20px 96px 20px;
           position: relative;
           z-index: 2;
+        }
+
+        .kolege-content-shell {
+          position: relative;
+        }
+
+        .kolege-content-blurred {
+          filter: blur(14px) saturate(0.7);
+          opacity: 0.28;
+          pointer-events: none;
+          user-select: none;
+        }
+
+        .kolege-lock-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(8, 8, 18, 0.58);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          z-index: 900;
+          pointer-events: none;
         }
 
         .kolege-hero {
@@ -511,206 +566,224 @@ export default function KolegePage() {
 
       <Header />
 
+      {jeZakljucano && (
+        <div className="kolege-lock-backdrop" aria-hidden="true"></div>
+      )}
+
       <main className="main-content kolege-page-wrap">
-        <div className="kolege-hero">
-          <h2>Kolege</h2>
-          <p>
-            Pronađi studente sa svog ili drugih fakulteta, filtriraj po gradu i
-            godini studija i započni razgovor.
-          </p>
-        </div>
-
-        {/* FILTER TRAKA */}
-        <section className="kolege-filter-bar" aria-label="Filteri za kolege">
-          <div className="kolege-filter-top">
-            <input
-              type="text"
-              className="kolege-input"
-              placeholder="Pretraži po imenu, prezimenu, fakultetu ili gradu..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-
-            <select
-              className="kolege-select"
-              value={selectedFakultet}
-              onChange={(e) => setSelectedFakultet(e.target.value)}
-              aria-label="Fakultet"
-            >
-              <option value="">Svi fakulteti</option>
-              {fakulteti.map((f) => (
-                <option key={f.id} value={String(f.id)}>
-                  {f.naziv}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="kolege-select"
-              value={selectedGodina}
-              onChange={(e) => setSelectedGodina(e.target.value)}
-              aria-label="Godina studija"
-            >
-              <option value="">Sve godine studija</option>
-              <option value="1">1. godina</option>
-              <option value="2">2. godina</option>
-              <option value="3">3. godina</option>
-              <option value="4">4. godina</option>
-              <option value="master">Master</option>
-            </select>
-
-            <select
-              className="kolege-select"
-              value={selectedGrad}
-              onChange={(e) => setSelectedGrad(e.target.value)}
-              aria-label="Grad"
-            >
-              <option value="">Svi gradovi</option>
-              {gradovi.map((grad) => (
-                <option key={grad} value={grad}>
-                  {grad}
-                </option>
-              ))}
-            </select>
+        <div
+          className={`kolege-content-shell ${jeZakljucano ? "kolege-content-blurred" : ""}`}
+          aria-hidden={jeZakljucano}
+        >
+          <div className="kolege-hero">
+            <h2>Kolege</h2>
+            <p>
+              Pronađi studente sa svog ili drugih fakulteta, filtriraj po gradu i
+              godini studija i započni razgovor.
+            </p>
           </div>
 
-          <div className="kolege-filter-footer">
-            <span className="kolege-count">
-              Pronađeno kolega: <strong>{filtriraneKolege.length}</strong>
-            </span>
-
-            {imaAktivnihFiltera && (
-              <button
-                type="button"
-                className="kolege-reset-btn"
-                onClick={resetFiltera}
-              >
-                <i className="fa-solid fa-rotate-left"></i>
-                <span>Resetuj filtere</span>
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* LISTING KARTICA */}
-        {loading ? (
-          <div
-            style={{
-              color: "#ffffff",
-              textAlign: "center",
-              padding: "60px 20px",
-              fontSize: "15px",
-            }}
+          <section
+            className="kolege-filter-bar"
+            aria-label="Filteri za kolege"
           >
-            <i
-              className="fa-solid fa-spinner fa-spin"
-              style={{
-                color: "var(--primary-orange, #ff5722)",
-                marginRight: "8px",
-              }}
-            ></i>
-            Učitavanje kolega...
-          </div>
-        ) : filtriraneKolege.length === 0 ? (
-          <div
-            style={{
-              maxWidth: "480px",
-              margin: "20px auto",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "14px",
-            }}
-          >
-            <EmptyState
-              icon="fa-user-group"
-              title={
-                imaAktivnihFiltera
-                  ? "Nema kolega za odabrane filtere"
-                  : "Trenutno nema prikazanih kolega"
-              }
-              description={
-                imaAktivnihFiltera
-                  ? "Pokušaj promijeniti pretragu ili resetovati filtere."
-                  : "Kad se novi studenti pridruže, pojaviće se ovdje."
-              }
-            />
-            {imaAktivnihFiltera && (
-              <button
-                type="button"
-                className="kolege-reset-btn"
-                onClick={resetFiltera}
+            <div className="kolege-filter-top">
+              <input
+                type="text"
+                className="kolege-input"
+                placeholder="Pretraži po imenu, prezimenu, fakultetu ili gradu..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                disabled={jeZakljucano}
+              />
+
+              <select
+                className="kolege-select"
+                value={selectedFakultet}
+                onChange={(e) => setSelectedFakultet(e.target.value)}
+                aria-label="Fakultet"
+                disabled={jeZakljucano}
               >
-                <i className="fa-solid fa-rotate-left"></i>
-                <span>Resetuj filtere</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <section className="kolege-grid" aria-label="Lista kolega">
-            {filtriraneKolege.map((kolega) => {
-              const punoIme = `${kolega.ime || "Student"} ${
-                kolega.prezime || ""
-              }`.trim();
-              const fakultetNaziv = getFakultetNaziv(kolega);
-              const godinaTekst = formatGodinaStudija(kolega.godina_studija);
-              const gradTekst = kolega.grad || "Grad nije naveden";
-              const jeOtvaranje = otvaranjeChatId === kolega.id;
+                <option value="">Svi fakulteti</option>
+                {fakulteti.map((f) => (
+                  <option key={f.id} value={String(f.id)}>
+                    {f.naziv}
+                  </option>
+                ))}
+              </select>
 
-              return (
-                <article key={kolega.id} className="kolega-card">
-                  <div className="kolega-top">
-                    <div className="kolega-avatar">
-                      {kolega.slika_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={kolega.slika_url} alt={punoIme} />
-                      ) : (
-                        <span>{getInicijali(kolega.ime, kolega.prezime)}</span>
-                      )}
-                    </div>
+              <select
+                className="kolege-select"
+                value={selectedGodina}
+                onChange={(e) => setSelectedGodina(e.target.value)}
+                aria-label="Godina studija"
+                disabled={jeZakljucano}
+              >
+                <option value="">Sve godine studija</option>
+                <option value="1">1. godina</option>
+                <option value="2">2. godina</option>
+                <option value="3">3. godina</option>
+                <option value="4">4. godina</option>
+                <option value="master">Master</option>
+              </select>
 
-                    <div className="kolega-name-wrap">
-                      <h3>{punoIme}</h3>
-                      <span className="kolega-city">
-                        <i className="fa-solid fa-location-dot"></i>
-                        <span>{gradTekst}</span>
-                      </span>
-                    </div>
-                  </div>
+              <select
+                className="kolege-select"
+                value={selectedGrad}
+                onChange={(e) => setSelectedGrad(e.target.value)}
+                aria-label="Grad"
+                disabled={jeZakljucano}
+              >
+                <option value="">Svi gradovi</option>
+                {gradovi.map((grad) => (
+                  <option key={grad} value={grad}>
+                    {grad}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <div className="kolega-meta">
-                    <div className="kolega-meta-row">
-                      <i className="fa-solid fa-graduation-cap"></i>
-                      <span>{fakultetNaziv}</span>
-                    </div>
-                    <div className="kolega-meta-row">
-                      <i className="fa-solid fa-book-open"></i>
-                      <span>{godinaTekst}</span>
-                    </div>
-                  </div>
+            <div className="kolege-filter-footer">
+              <span className="kolege-count">
+                Pronađeno kolega: <strong>{filtriraneKolege.length}</strong>
+              </span>
 
-                  <button
-                    type="button"
-                    className="kolega-msg-btn"
-                    disabled={jeOtvaranje}
-                    onClick={() => handlePosaljiPoruku(kolega.id)}
-                  >
-                    <i
-                      className={
-                        jeOtvaranje
-                          ? "fa-solid fa-spinner fa-spin"
-                          : "fa-regular fa-comment-dots"
-                      }
-                    ></i>
-                    <span>
-                      {jeOtvaranje ? "Otvaranje..." : "Pošalji poruku"}
-                    </span>
-                  </button>
-                </article>
-              );
-            })}
+              {imaAktivnihFiltera && (
+                <button
+                  type="button"
+                  className="kolege-reset-btn"
+                  onClick={resetFiltera}
+                  disabled={jeZakljucano}
+                >
+                  <i className="fa-solid fa-rotate-left"></i>
+                  <span>Resetuj filtere</span>
+                </button>
+              )}
+            </div>
           </section>
-        )}
+
+          {loading ? (
+            <div
+              style={{
+                color: "#ffffff",
+                textAlign: "center",
+                padding: "60px 20px",
+                fontSize: "15px",
+              }}
+            >
+              <i
+                className="fa-solid fa-spinner fa-spin"
+                style={{
+                  color: "var(--primary-orange, #ff5722)",
+                  marginRight: "8px",
+                }}
+              ></i>
+              Učitavanje kolega...
+            </div>
+          ) : filtriraneKolege.length === 0 ? (
+            <div
+              style={{
+                maxWidth: "480px",
+                margin: "20px auto",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "14px",
+              }}
+            >
+              <EmptyState
+                icon="fa-user-group"
+                title={
+                  imaAktivnihFiltera
+                    ? "Nema kolega za odabrane filtere"
+                    : "Trenutno nema prikazanih kolega"
+                }
+                description={
+                  imaAktivnihFiltera
+                    ? "Pokušaj promijeniti pretragu ili resetovati filtere."
+                    : "Kad se novi studenti pridruže, pojaviće se ovdje."
+                }
+              />
+              {imaAktivnihFiltera && (
+                <button
+                  type="button"
+                  className="kolege-reset-btn"
+                  onClick={resetFiltera}
+                  disabled={jeZakljucano}
+                >
+                  <i className="fa-solid fa-rotate-left"></i>
+                  <span>Resetuj filtere</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <section className="kolege-grid" aria-label="Lista kolega">
+              {filtriraneKolege.map((kolega) => {
+                const punoIme = `${kolega.ime || "Student"} ${
+                  kolega.prezime || ""
+                }`.trim();
+                const fakultetNaziv = getFakultetNaziv(kolega);
+                const godinaTekst = formatGodinaStudija(kolega.godina_studija);
+                const gradTekst = kolega.grad || "Grad nije naveden";
+                const jeOtvaranje = otvaranjeChatId === kolega.id;
+
+                return (
+                  <article key={kolega.id} className="kolega-card">
+                    <div className="kolega-top">
+                      <div className="kolega-avatar">
+                        {kolega.slika_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={kolega.slika_url} alt={punoIme} />
+                        ) : (
+                          <span>
+                            {getInicijali(kolega.ime, kolega.prezime)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="kolega-name-wrap">
+                        <h3>{punoIme}</h3>
+                        <span className="kolega-city">
+                          <i className="fa-solid fa-location-dot"></i>
+                          <span>{gradTekst}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="kolega-meta">
+                      <div className="kolega-meta-row">
+                        <i className="fa-solid fa-graduation-cap"></i>
+                        <span>{fakultetNaziv}</span>
+                      </div>
+                      <div className="kolega-meta-row">
+                        <i className="fa-solid fa-book-open"></i>
+                        <span>{godinaTekst}</span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="kolega-msg-btn"
+                      disabled={jeOtvaranje || jeZakljucano}
+                      onClick={() => handlePosaljiPoruku(kolega.id)}
+                    >
+                      <i
+                        className={
+                          jeOtvaranje
+                            ? "fa-solid fa-spinner fa-spin"
+                            : "fa-regular fa-comment-dots"
+                        }
+                      ></i>
+                      <span>
+                        {jeOtvaranje ? "Otvaranje..." : "Pošalji poruku"}
+                      </span>
+                    </button>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+        </div>
       </main>
     </>
   );

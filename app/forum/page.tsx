@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
-import Header from "../Header";
+import Header, { openAuthModal } from "../Header";
 import Toast from "../components/Toast";
 import EmptyState from "../components/EmptyState";
 
@@ -41,6 +41,23 @@ export default function ForumPage() {
     fetchTeme();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const otvoriModalZaNovuTemu = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      openAuthModal({
+        tab: "login",
+        message:
+          "Prijavi se ili napravi nalog da pokreneš novu temu ili komentarišeš na forumu.",
+      });
+      return;
+    }
+
+    setIsModalOpen(true);
+  };
+
   // 2. Logika za dodavanje nove teme
   const handleNovaTema = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -57,11 +74,13 @@ export default function ForumPage() {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      setToast({
-        message: "Morate biti prijavljeni da biste započeli temu.",
-        type: "error",
-      });
+      setIsModalOpen(false);
       setSaving(false);
+      openAuthModal({
+        tab: "login",
+        message:
+          "Prijavi se ili napravi nalog da pokreneš novu temu ili komentarišeš na forumu.",
+      });
       return;
     }
 
@@ -105,15 +124,16 @@ export default function ForumPage() {
     }
   };
 
-  // Pomoćna funkcija za formatiranje datuma
+  // Čist datum bez M12 formata
   const formatirajDatum = (datum: string) => {
-    return new Date(datum).toLocaleDateString("bs-BA", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const d = new Date(datum);
+    if (Number.isNaN(d.getTime())) return "";
+    const dan = String(d.getDate()).padStart(2, "0");
+    const mjesec = String(d.getMonth() + 1).padStart(2, "0");
+    const godina = d.getFullYear();
+    const sati = String(d.getHours()).padStart(2, "0");
+    const minute = String(d.getMinutes()).padStart(2, "0");
+    return `${dan}.${mjesec}.${godina}. ${sati}:${minute}`;
   };
 
   // Filtriranje tema
@@ -216,7 +236,7 @@ export default function ForumPage() {
           </div>
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
+            onClick={otvoriModalZaNovuTemu}
             style={{
               background: "var(--primary-orange)",
               color: "white",
@@ -392,9 +412,7 @@ export default function ForumPage() {
                 imaAktivneFiltere ? "Prikaži sve teme" : "Započni novu temu"
               }
               onAction={
-                imaAktivneFiltere
-                  ? resetFiltereIPretragu
-                  : () => setIsModalOpen(true)
+                imaAktivneFiltere ? resetFiltereIPretragu : otvoriModalZaNovuTemu
               }
             />
           ) : (

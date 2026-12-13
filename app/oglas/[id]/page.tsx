@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase";
-import Header from "../../Header";
-import Toast from "../../components/Toast"; // ISPRAVLJENO
+import Header, { openAuthModal } from "../../Header";
+import Toast from "../../components/Toast";
 
 export default function OglasDetaljiPage() {
   const { id } = useParams();
@@ -20,10 +20,20 @@ export default function OglasDetaljiPage() {
   const [loading, setLoading] = useState(true);
   const [trenutnaSlika, setTrenutnaSlika] = useState(0);
 
+  const [vlasnikTelefon, setVlasnikTelefon] = useState<string | null>(null);
+  const [prikaziTelefon, setPrikaziTelefon] = useState(false);
+
   const [jePremium, setJePremium] = useState(false);
   const [isVlasnik, setIsVlasnik] = useState(false);
   const [isticanjeLoading, setIsticanjeLoading] = useState(false);
   const [brisanjeLoading, setBrisanjeLoading] = useState(false);
+
+  const [jeSacuvan, setJeSacuvan] = useState(false);
+  const [sacuvajAnim, setSacuvajAnim] = useState(false);
+  const [kopiranoAnim, setKopiranoAnim] = useState(false);
+
+  const sacuvajTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const kopiranoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [toast, setToast] = useState<{
     message: string;
@@ -31,9 +41,20 @@ export default function OglasDetaljiPage() {
   } | null>(null);
 
   useEffect(() => {
+    return () => {
+      if (sacuvajTimerRef.current) clearTimeout(sacuvajTimerRef.current);
+      if (kopiranoTimerRef.current) clearTimeout(kopiranoTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!id) return;
 
     const fetchOglas = async () => {
+      setLoading(true);
+      setPrikaziTelefon(false);
+      setVlasnikTelefon(null);
+
       // 1. Uzimamo oglas
       const { data: oglasData, error: oglasError } = await supabase
         .from("oglas")
@@ -61,9 +82,20 @@ export default function OglasDetaljiPage() {
           .eq("is_premium", true)
           .maybeSingle();
 
-        if (premiumData) setJePremium(true);
+        setJePremium(Boolean(premiumData));
 
-        // 4. Provjera vlasnika
+        // 4. Dohvat broja telefona vlasnika oglasa (ako postoji u tabeli korisnici)
+        if (oglasData.korisnik_id) {
+          const { data: vlasnikData } = await supabase
+            .from("korisnici")
+            .select("telefon")
+            .eq("id", oglasData.korisnik_id)
+            .maybeSingle();
+
+          setVlasnikTelefon(vlasnikData?.telefon?.trim() || null);
+        }
+
+        // 5. Provjera vlasnika i da li je oglas već sačuvan
         const {
           data: { user },
         } = await supabase.auth.getUser();
@@ -73,8 +105,20 @@ export default function OglasDetaljiPage() {
             .select("id")
             .eq("auth_user_id", user.id)
             .single();
-          if (korisnik && korisnik.id === oglasData.korisnik_id)
-            setIsVlasnik(true);
+          if (korisnik) {
+            if (korisnik.id === oglasData.korisnik_id) {
+              setIsVlasnik(true);
+            }
+
+            const { data: sacuvanRed } = await supabase
+              .from("sacuvani_oglasi")
+              .select("id")
+              .eq("korisnik_id", korisnik.id)
+              .eq("oglas_id", oglasData.id)
+              .maybeSingle();
+
+            setJeSacuvan(Boolean(sacuvanRed));
+          }
         }
       }
       setLoading(false);
@@ -88,6 +132,22 @@ export default function OglasDetaljiPage() {
 
     fetchOglas();
   }, [id, supabase]);
+
+  const triggerSacuvajAnim = () => {
+    setSacuvajAnim(true);
+    if (sacuvajTimerRef.current) clearTimeout(sacuvajTimerRef.current);
+    sacuvajTimerRef.current = setTimeout(() => {
+      setSacuvajAnim(false);
+    }, 650);
+  };
+
+  const triggerKopiranoAnim = () => {
+    setKopiranoAnim(true);
+    if (kopiranoTimerRef.current) clearTimeout(kopiranoTimerRef.current);
+    kopiranoTimerRef.current = setTimeout(() => {
+      setKopiranoAnim(false);
+    }, 1800);
+  };
 
   // --- FUNKCIJA ZA ISTICANJE ---
   const handleIstakni = async () => {
@@ -158,7 +218,10 @@ export default function OglasDetaljiPage() {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      setToast({ message: "Morate biti prijavljeni.", type: "error" });
+      openAuthModal({
+        tab: "login",
+        message: "Prijavi se ili napravi nalog da dodaš skriptu u korpu.",
+      });
       return;
     }
     const { data: korisnik } = await supabase
@@ -197,7 +260,10 @@ export default function OglasDetaljiPage() {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      setToast({ message: "Morate biti prijavljeni.", type: "error" });
+      openAuthModal({
+        tab: "login",
+        message: "Prijavi se ili napravi nalog da sačuvaš oglas.",
+      });
       return;
     }
     const { data: korisnik } = await supabase
@@ -206,14 +272,26 @@ export default function OglasDetaljiPage() {
       .eq("auth_user_id", user.id)
       .single();
     if (!korisnik) return;
+
+    const prethodnoSacuvano = jeSacuvan;
+    setJeSacuvan(true);
+    triggerSacuvajAnim();
+
     const { error } = await supabase
       .from("sacuvani_oglasi")
       .insert({ korisnik_id: korisnik.id, oglas_id: oglas.id });
+
     if (error) {
-      if (error.code === "23505")
+      if (error.code === "23505") {
+        setJeSacuvan(true);
         setToast({ message: "Oglas je već sačuvan.", type: "info" });
-      else setToast({ message: "Greška: " + error.message, type: "error" });
-    } else setToast({ message: "Oglas je uspješno sačuvan!", type: "success" });
+      } else {
+        setJeSacuvan(prethodnoSacuvano);
+        setToast({ message: "Greška: " + error.message, type: "error" });
+      }
+    } else {
+      setToast({ message: "Oglas je uspješno sačuvan!", type: "success" });
+    }
   };
 
   const handlePoruka = async () => {
@@ -222,7 +300,10 @@ export default function OglasDetaljiPage() {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      setToast({ message: "Morate biti prijavljeni.", type: "error" });
+      openAuthModal({
+        tab: "login",
+        message: "Prijavi se ili napravi nalog da pošalješ poruku vlasniku oglasa.",
+      });
       return;
     }
     const { data: mojProfil } = await supabase
@@ -276,7 +357,12 @@ export default function OglasDetaljiPage() {
 
   const handleShare = () => {
     navigator.clipboard.writeText(window.location.href);
+    triggerKopiranoAnim();
     setToast({ message: "Link oglasa je kopiran!", type: "success" });
+  };
+
+  const handlePozovi = () => {
+    setPrikaziTelefon((prev) => !prev);
   };
 
   if (loading)
@@ -301,6 +387,17 @@ export default function OglasDetaljiPage() {
 
   return (
     <>
+      <style>{`
+        @keyframes popBadge {
+          0% { transform: scale(0.88); }
+          55% { transform: scale(1.08); }
+          100% { transform: scale(1); }
+        }
+        .btn-feedback-pop {
+          animation: popBadge 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+      `}</style>
+
       <div className="background-shapes">
         <div className="shape shape-1"></div>
         <div className="shape shape-2"></div>
@@ -648,6 +745,7 @@ export default function OglasDetaljiPage() {
                 <div style={{ display: "flex", gap: "15px", flexWrap: "wrap" }}>
                   {oglas.tip === "skripta" && (
                     <button
+                      type="button"
                       onClick={handleDodajUKorpu}
                       style={{
                         flex: "1 1 200px",
@@ -669,12 +767,18 @@ export default function OglasDetaljiPage() {
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={handleSacuvaj}
+                    className={sacuvajAnim ? "btn-feedback-pop" : undefined}
                     style={{
                       flex: "1 1 200px",
-                      background: "rgba(255,255,255,0.05)",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      color: "white",
+                      background: jeSacuvan
+                        ? "rgba(255, 87, 34, 0.16)"
+                        : "rgba(255,255,255,0.05)",
+                      border: jeSacuvan
+                        ? "1px solid var(--primary-orange)"
+                        : "1px solid rgba(255,255,255,0.1)",
+                      color: jeSacuvan ? "var(--primary-orange)" : "white",
                       padding: "15px",
                       borderRadius: "12px",
                       fontWeight: "600",
@@ -684,17 +788,31 @@ export default function OglasDetaljiPage() {
                       alignItems: "center",
                       justifyContent: "center",
                       gap: "10px",
+                      transition: "all 0.2s ease",
                     }}
                   >
-                    <i className="fa-regular fa-heart"></i> Sačuvaj oglas
+                    <i
+                      className={
+                        jeSacuvan
+                          ? "fa-solid fa-heart"
+                          : "fa-regular fa-heart"
+                      }
+                    ></i>{" "}
+                    {jeSacuvan ? "Sačuvano" : "Sačuvaj oglas"}
                   </button>
                   <button
+                    type="button"
                     onClick={handleShare}
+                    className={kopiranoAnim ? "btn-feedback-pop" : undefined}
                     style={{
                       flex: "1 1 200px",
-                      background: "rgba(255,255,255,0.05)",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      color: "white",
+                      background: kopiranoAnim
+                        ? "rgba(52, 199, 89, 0.18)"
+                        : "rgba(255,255,255,0.05)",
+                      border: kopiranoAnim
+                        ? "1px solid rgba(52, 199, 89, 0.55)"
+                        : "1px solid rgba(255,255,255,0.1)",
+                      color: kopiranoAnim ? "#6ee787" : "white",
                       padding: "15px",
                       borderRadius: "12px",
                       fontWeight: "600",
@@ -704,13 +822,22 @@ export default function OglasDetaljiPage() {
                       alignItems: "center",
                       justifyContent: "center",
                       gap: "10px",
+                      transition: "all 0.2s ease",
                     }}
                   >
-                    <i className="fa-solid fa-share-nodes"></i> Podijeli
+                    <i
+                      className={
+                        kopiranoAnim
+                          ? "fa-solid fa-check"
+                          : "fa-solid fa-share-nodes"
+                      }
+                    ></i>{" "}
+                    {kopiranoAnim ? "Kopirano!" : "Podijeli"}
                   </button>
                 </div>
                 <div style={{ display: "flex", gap: "15px", flexWrap: "wrap" }}>
                   <button
+                    type="button"
                     onClick={handlePoruka}
                     style={{
                       flex: "1 1 200px",
@@ -732,6 +859,8 @@ export default function OglasDetaljiPage() {
                     <i className="fa-solid fa-comment-dots"></i> Pošalji poruku
                   </button>
                   <button
+                    type="button"
+                    onClick={handlePozovi}
                     style={{
                       flex: "0.5 1 120px",
                       background: "var(--glass-bg)",
@@ -751,6 +880,33 @@ export default function OglasDetaljiPage() {
                     <i className="fa-solid fa-phone"></i> Pozovi
                   </button>
                 </div>
+
+                {prikaziTelefon && (
+                  <div
+                    style={{
+                      padding: "14px 18px",
+                      borderRadius: "12px",
+                      background: "rgba(255, 255, 255, 0.05)",
+                      border: "1px solid var(--glass-border)",
+                      color: vlasnikTelefon ? "white" : "var(--text-gray)",
+                      fontSize: "15px",
+                      fontWeight: vlasnikTelefon ? 700 : 500,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                    }}
+                  >
+                    <i
+                      className="fa-solid fa-phone"
+                      style={{ color: "var(--primary-orange)" }}
+                    ></i>
+                    <span>
+                      {vlasnikTelefon
+                        ? vlasnikTelefon
+                        : "Korisnik nije unio broj telefona."}
+                    </span>
+                  </div>
+                )}
               </>
             )}
           </div>

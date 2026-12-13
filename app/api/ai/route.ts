@@ -5,19 +5,19 @@ export const runtime = "nodejs";
 
 type ChatRole = "user" | "assistant";
 
-type ChatMessage = {
+interface ChatMessage {
   role: ChatRole;
   content: string;
-};
+}
 
-type SažetakOglasa = {
+interface SazetakOglasa {
   id: number;
   naslov: string;
   tip: string | null;
   lokacija: string | null;
   grad: string | null;
   cijena: number | null;
-};
+}
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -34,7 +34,7 @@ export async function OPTIONS() {
 
 async function dohvatiAktivneOglase(
   kategorija?: string,
-): Promise<SažetakOglasa[]> {
+): Promise<SazetakOglasa[]> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
     process.env.SUPABASE_SECRET_KEY ||
@@ -74,7 +74,7 @@ async function dohvatiAktivneOglase(
       return [];
     }
 
-    return data as SažetakOglasa[];
+    return data as SazetakOglasa[];
   } catch {
     return [];
   }
@@ -82,10 +82,10 @@ async function dohvatiAktivneOglase(
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return NextResponse.json(
-        { error: "Nedostaje GEMINI_API_KEY u .env.local fajlu." },
+        { error: "Nedostaje GEMINI_API_KEY u environment varijablama." },
         { status: 500, headers: CORS_HEADERS },
       );
     }
@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
 
     if (!pitanje) {
       return NextResponse.json(
-        { error: "Polje 'poruka' (ili 'pitanje') je obavezno." },
+        { error: "Polje 'poruka' je obavezno." },
         { status: 400, headers: CORS_HEADERS },
       );
     }
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
         : "Trenutno nema učitanih aktivnih oglasa iz baze.";
 
     const systemInstruction = [
-      "Ti si AI asistent za studentsku platformu StudentHub (bosanski/hrvatski/srpski jezik, prijatan, jasan i praktičan ton).",
+      "Ti si AI asistent za studentsku platformu StudentHub (bosanski jezik, prijatan, jasan i praktičan ton).",
       "Pomažeš studentima i korisnicima oko: pisanja oglasa (cimera, stan, skripte, poslovi), studentskih savjeta i preporuka aktivnih oglasa.",
       "Kada preporučuješ oglase, oslanjaj se isključivo na priloženi sažetak aktivnih oglasa i jasno navedi naziv i lokaciju/cijenu oglasa.",
       "Ako korisnik traži tekst oglasa, napiši spreman nacrt sa jasnim stavkama (naslov, lokacija/budžet, opis, stil života/uslovi).",
@@ -156,17 +156,20 @@ export async function POST(req: NextRequest) {
       },
     ];
 
-    const primarniModel = process.env.GEMINI_MODEL?.trim();
+    const envModel = process.env.GEMINI_MODEL?.trim();
     const modeliZaPokusaj = Array.from(
-      new Set(
-        [
-          primarniModel,
-          "gemini-4-hydrogen",
-          "gemini-3.5-flash-lite",
-          "gemini-3.8-flash",
-        ].filter((m): m is string => Boolean(m)),
-      ),
+      new Set([envModel].filter((m): m is string => Boolean(m))),
     );
+
+    if (modeliZaPokusaj.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Nije podešen GEMINI_MODEL. Postavi naziv aktivnog modela u GEMINI_MODEL varijabli okruženja.",
+        },
+        { status: 500, headers: CORS_HEADERS },
+      );
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let geminiData: any = null;
