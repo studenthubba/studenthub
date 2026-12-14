@@ -52,22 +52,24 @@ export default function AdminPage() {
       setAdminKorisnik(korisnik);
 
       // 3. Učitavanje zahtjeva na čekanju
-      const { data: zahtjevi } = await supabase
+      const { data: zahtjevi, error: zahtjeviError } = await supabase
         .from("verifikacije_studenata")
         .select(
           `
           id,
+          korisnik_id,
           tip,
           status,
           dokaz_url,
+          napomena,
           kreirano_u,
-          korisnici (id, ime, prezime, email, grad)
+          korisnici (id, ime, prezime, email, grad, is_verifikovan)
         `,
         )
         .eq("status", "na_cekanju")
         .order("kreirano_u", { ascending: true });
 
-      if (zahtjevi) {
+      if (!zahtjeviError && zahtjevi) {
         setVerifikacije(zahtjevi);
       }
 
@@ -119,7 +121,15 @@ export default function AdminPage() {
         });
         return;
       }
+
       setVerifikovanihStudenata((prev) => prev + 1);
+      setVerifikacije((prev) =>
+        prev.map((v) =>
+          v.korisnik_id === korisnikId && v.korisnici
+            ? { ...v, korisnici: { ...v.korisnici, is_verifikovan: true } }
+            : v,
+        ),
+      );
     }
 
     setToast({
@@ -354,101 +364,149 @@ export default function AdminPage() {
             <div
               style={{ display: "flex", flexDirection: "column", gap: "15px" }}
             >
-              {verifikacije.map((v) => (
-                <div
-                  key={v.id}
-                  style={{
-                    background: "var(--glass-bg)",
-                    border: "1px solid var(--glass-border)",
-                    borderRadius: "16px",
-                    padding: "20px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "15px",
-                  }}
-                >
-                  <div>
-                    <h4
-                      style={{
-                        fontSize: "18px",
-                        color: "white",
-                        marginBottom: "5px",
-                      }}
-                    >
-                      {v.korisnici?.ime} {v.korisnici?.prezime}
-                    </h4>
-                    <p
-                      style={{
-                        fontSize: "13px",
-                        color: "var(--text-gray)",
-                        marginBottom: "10px",
-                      }}
-                    >
-                      {v.korisnici?.email} • Grad:{" "}
-                      {v.korisnici?.grad || "Nije naveden"} • Poslano:{" "}
-                      {new Date(v.kreirano_u).toLocaleDateString("bs-BA")}
-                    </p>
-                    <a
-                      href={v.dokaz_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        color: "var(--primary-orange)",
-                        textDecoration: "underline",
-                        fontSize: "14px",
-                        fontWeight: "600",
-                      }}
-                    >
-                      <i
-                        className="fa-solid fa-file-image"
-                        style={{ marginRight: "6px" }}
-                      ></i>
-                      Otvori priloženi dokument (
-                      {v.tip === "potvrda_o_upisu"
-                        ? "Potvrda o upisu"
-                        : "Indeks"}
-                      )
-                    </a>
-                  </div>
+              {verifikacije.map((v) => {
+                const punoIme =
+                  `${v.korisnici?.ime || ""} ${v.korisnici?.prezime || ""}`.trim() ||
+                  v.korisnici?.email ||
+                  "Nepoznat korisnik";
+                const cistaNapomena =
+                  typeof v.napomena === "string" &&
+                  v.napomena.trim() !== "" &&
+                  v.napomena.trim() !== "."
+                    ? v.napomena.trim()
+                    : null;
 
-                  <div style={{ display: "flex", gap: "10px" }}>
-                    <button
-                      onClick={() =>
-                        handleOdluka(v.id, v.korisnici.id, "odobreno")
-                      }
-                      style={{
-                        background: "#2ECC71",
-                        color: "white",
-                        border: "none",
-                        padding: "10px 20px",
-                        borderRadius: "10px",
-                        cursor: "pointer",
-                        fontWeight: "600",
-                      }}
-                    >
-                      <i className="fa-solid fa-check"></i> Odobri
-                    </button>
-                    <button
-                      onClick={() =>
-                        handleOdluka(v.id, v.korisnici.id, "odbijeno")
-                      }
-                      style={{
-                        background: "rgba(255, 59, 48, 0.15)",
-                        color: "#FF3B30",
-                        border: "1px solid rgba(255, 59, 48, 0.3)",
-                        padding: "10px 20px",
-                        borderRadius: "10px",
-                        cursor: "pointer",
-                        fontWeight: "600",
-                      }}
-                    >
-                      <i className="fa-solid fa-xmark"></i> Odbij
-                    </button>
+                return (
+                  <div
+                    key={v.id}
+                    style={{
+                      background: "var(--glass-bg)",
+                      border: "1px solid var(--glass-border)",
+                      borderRadius: "16px",
+                      padding: "20px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "15px",
+                    }}
+                  >
+                    <div>
+                      <h4
+                        style={{
+                          fontSize: "18px",
+                          color: "white",
+                          marginBottom: "5px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <span>{punoIme}</span>
+                        {v.korisnici?.is_verifikovan && (
+                          <i
+                            className="fa-solid fa-circle-check"
+                            style={{ color: "#2ECC71", fontSize: "16px" }}
+                            title="Verifikovan student"
+                          ></i>
+                        )}
+                      </h4>
+                      <p
+                        style={{
+                          fontSize: "13px",
+                          color: "var(--text-gray)",
+                          marginBottom: cistaNapomena ? "8px" : "10px",
+                        }}
+                      >
+                        {v.korisnici?.email} • Grad:{" "}
+                        {v.korisnici?.grad || "Nije naveden"} • Poslano:{" "}
+                        {new Date(v.kreirano_u).toLocaleDateString("bs-BA")}
+                      </p>
+                      {cistaNapomena && (
+                        <p
+                          style={{
+                            fontSize: "13px",
+                            color: "#E2E2F0",
+                            background: "rgba(255,255,255,0.04)",
+                            border: "1px solid rgba(255,255,255,0.08)",
+                            borderRadius: "10px",
+                            padding: "8px 12px",
+                            marginBottom: "10px",
+                          }}
+                        >
+                          <strong>Napomena:</strong> {cistaNapomena}
+                        </p>
+                      )}
+                      <a
+                        href={v.dokaz_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          color: "var(--primary-orange)",
+                          textDecoration: "underline",
+                          fontSize: "14px",
+                          fontWeight: "600",
+                        }}
+                      >
+                        <i
+                          className="fa-solid fa-file-image"
+                          style={{ marginRight: "6px" }}
+                        ></i>
+                        Otvori priloženi dokument (
+                        {v.tip === "potvrda_o_upisu"
+                          ? "Potvrda o upisu"
+                          : "Indeks"}
+                        )
+                      </a>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "10px" }}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOdluka(
+                            v.id,
+                            v.korisnici?.id ?? v.korisnik_id,
+                            "odobreno",
+                          )
+                        }
+                        style={{
+                          background: "#2ECC71",
+                          color: "white",
+                          border: "none",
+                          padding: "10px 20px",
+                          borderRadius: "10px",
+                          cursor: "pointer",
+                          fontWeight: "600",
+                        }}
+                      >
+                        <i className="fa-solid fa-check"></i> Odobri
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOdluka(
+                            v.id,
+                            v.korisnici?.id ?? v.korisnik_id,
+                            "odbijeno",
+                          )
+                        }
+                        style={{
+                          background: "rgba(255, 59, 48, 0.15)",
+                          color: "#FF3B30",
+                          border: "1px solid rgba(255, 59, 48, 0.3)",
+                          padding: "10px 20px",
+                          borderRadius: "10px",
+                          cursor: "pointer",
+                          fontWeight: "600",
+                        }}
+                      >
+                        <i className="fa-solid fa-xmark"></i> Odbij
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

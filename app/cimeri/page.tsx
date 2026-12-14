@@ -271,7 +271,7 @@ export default function CimeriPage() {
       .from("korisnici")
       .select("id, slika_url, uloga")
       .eq("auth_user_id", session.user.id)
-      .single();
+      .maybeSingle();
 
     const firmaStatus = korisnik?.uloga === "firma" || metaUloga === "firma";
     setIsFirma(firmaStatus);
@@ -295,7 +295,7 @@ export default function CimeriPage() {
         .from("matchmaking_prefili")
         .select("*")
         .eq("korisnik_id", korisnik.id)
-        .single();
+        .maybeSingle();
 
       if (profil) {
         setMyProfile(profil);
@@ -571,7 +571,7 @@ export default function CimeriPage() {
       .from("matchmaking_prefili")
       .upsert(payload, { onConflict: "korisnik_id" })
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       setToast({
@@ -636,7 +636,8 @@ export default function CimeriPage() {
     if (!userId) {
       openAuthModal({
         tab: "login",
-        message: "Prijavi se ili napravi nalog da lajkuješ ili preskočiš profile.",
+        message:
+          "Prijavi se ili napravi nalog da lajkuješ ili preskočiš profile.",
         onClose: () => router.push("/"),
       });
       return;
@@ -663,10 +664,14 @@ export default function CimeriPage() {
           { onConflict: "korisnik_id,oglas_id" },
         )
         .select()
-        .single();
+        .maybeSingle();
 
       if (swipeError) {
         console.error("Greška pri upisu u swipe_odluke:", swipeError.message);
+        setToast({
+          message: "Greška pri čuvanju odluke: " + swipeError.message,
+          type: "error",
+        });
       } else if (direction === "right") {
         const { data: uzajamniLajk, error: matchError } = await supabase
           .from("swipe_odluke")
@@ -676,20 +681,25 @@ export default function CimeriPage() {
           .eq("odluka", "lajk")
           .maybeSingle();
 
-        const { sobaId, error: sobaError } = await kreirajCimerChatSobu(
-          trenutnaKartica.korisnikId,
-        );
-
-        if (sobaError) {
+        if (matchError) {
           console.error(
-            "Greška pri kreiranju chat sobe za match:",
-            sobaError,
+            "Greška pri provjeri uzajamnog lajka:",
+            matchError.message,
           );
         }
 
-        const jeSpojeno = Boolean(!matchError && uzajamniLajk) || Boolean(sobaId);
+        if (uzajamniLajk) {
+          const { sobaId, error: sobaError } = await kreirajCimerChatSobu(
+            trenutnaKartica.korisnikId,
+          );
 
-        if (jeSpojeno) {
+          if (sobaError) {
+            console.error(
+              "Greška pri kreiranju chat sobe za match:",
+              sobaError,
+            );
+          }
+
           const noviSpoj: CimerSpoj = {
             korisnikId: trenutnaKartica.korisnikId,
             ime: trenutnaKartica.ime,
@@ -729,7 +739,8 @@ export default function CimeriPage() {
     if (!userId) {
       openAuthModal({
         tab: "login",
-        message: "Prijavi se ili napravi nalog da pregledavaš i prevlačiš profile.",
+        message:
+          "Prijavi se ili napravi nalog da pregledavaš i prevlačiš profile.",
         onClose: () => router.push("/"),
       });
       return;
@@ -1242,14 +1253,10 @@ export default function CimeriPage() {
                           >
                             <i
                               className={`fa-solid ${
-                                isOpening
-                                  ? "fa-spinner fa-spin"
-                                  : "fa-comments"
+                                isOpening ? "fa-spinner fa-spin" : "fa-comments"
                               }`}
                             ></i>
-                            <span>
-                              {isOpening ? "Otvaram..." : "Poruka"}
-                            </span>
+                            <span>{isOpening ? "Otvaram..." : "Poruka"}</span>
                           </button>
                         </div>
                       );

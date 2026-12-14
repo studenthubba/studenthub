@@ -1,5 +1,6 @@
 "use client";
 
+import VerifiedBadge from "../../components/VerifiedBadge";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -10,6 +11,7 @@ interface KorisnikProfil {
   id?: number | string | null;
   ime?: string;
   prezime?: string;
+  is_verifikovan?: boolean | null;
   telefon?: string | null;
   fakultet_id?: number | string | null;
   fakultet?: string | { naziv?: string } | null;
@@ -37,6 +39,11 @@ export default function TemaDetaljiPage() {
   >(null);
   const [noviKomentar, setNoviKomentar] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [odgovorNaPost, setOdgovorNaPost] = useState<any>(null);
+  const [tekstOdgovoraNaPost, setTekstOdgovoraNaPost] = useState("");
+  const [savingReply, setSavingReply] = useState(false);
 
   const [selektovaniKorisnik, setSelektovaniKorisnik] =
     useState<KorisnikProfil | null>(null);
@@ -81,7 +88,7 @@ export default function TemaDetaljiPage() {
         .select(`
           id, naslov, sadrzaj, kreirano_u, autor_id,
           forum_kategorije (naziv),
-          korisnici (id, ime, prezime)
+          korisnici (id, ime, prezime, is_verifikovan)
         `)
         .eq("id", id)
         .single();
@@ -94,7 +101,7 @@ export default function TemaDetaljiPage() {
           .select(`
             id, naslov, kreirano_u, autor_id,
             forum_kategorije (naziv),
-            korisnici (id, ime, prezime)
+            korisnici (id, ime, prezime, is_verifikovan)
           `)
           .eq("id", id)
           .single();
@@ -106,7 +113,7 @@ export default function TemaDetaljiPage() {
         .from("forum_postovi")
         .select(`
           id, sadrzaj, kreirano_u, autor_id,
-          korisnici (id, ime, prezime)
+          korisnici (id, ime, prezime, is_verifikovan)
         `)
         .eq("tema_id", id)
         .order("kreirano_u", { ascending: true });
@@ -168,6 +175,7 @@ export default function TemaDetaljiPage() {
       id: targetId,
       ime: korisnikObj?.ime || "Korisnik",
       prezime: korisnikObj?.prezime || "",
+      is_verifikovan: korisnikObj?.is_verifikovan ?? null,
     });
 
     if (!targetId) return;
@@ -220,7 +228,7 @@ export default function TemaDetaljiPage() {
 
     const { data: korisnik } = await supabase
       .from("korisnici")
-      .select("id, ime, prezime")
+      .select("id, ime, prezime, is_verifikovan")
       .eq("auth_user_id", user.id)
       .single();
 
@@ -230,11 +238,15 @@ export default function TemaDetaljiPage() {
       return;
     }
 
-    const { error } = await supabase.from("forum_postovi").insert({
-      tema_id: Number(id),
-      autor_id: korisnik.id,
-      sadrzaj: noviKomentar,
-    });
+    const { data: insertedPost, error } = await supabase
+      .from("forum_postovi")
+      .insert({
+        tema_id: Number(id),
+        autor_id: korisnik.id,
+        sadrzaj: noviKomentar,
+      })
+      .select("id, sadrzaj, kreirano_u, autor_id")
+      .single();
 
     if (error) {
       alert("Greška: " + error.message);
@@ -242,14 +254,15 @@ export default function TemaDetaljiPage() {
       setPostovi([
         ...postovi,
         {
-          id: Date.now(),
+          id: insertedPost?.id ?? Date.now(),
           sadrzaj: noviKomentar,
-          kreirano_u: new Date().toISOString(),
+          kreirano_u: insertedPost?.kreirano_u || new Date().toISOString(),
           autor_id: korisnik.id,
           korisnici: {
             id: korisnik.id,
             ime: korisnik.ime || "Vi",
             prezime: korisnik.prezime || "",
+            is_verifikovan: korisnik.is_verifikovan,
           },
         },
       ]);
@@ -257,6 +270,111 @@ export default function TemaDetaljiPage() {
     }
     setSaving(false);
   };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleToggleOdgovorNaPost = (post: any) => {
+    if (isAuthenticated === false) {
+      traziPrijavu("Prijavi se ili napravi nalog da odgovoriš na komentar.");
+      return;
+    }
+
+    if (odgovorNaPost?.id === post.id) {
+      setOdgovorNaPost(null);
+      setTekstOdgovoraNaPost("");
+      return;
+    }
+
+    const imeKorisnika = `${post.korisnici?.ime || "Korisnik"} ${
+      post.korisnici?.prezime || ""
+    }`.trim();
+    setOdgovorNaPost(post);
+    setTekstOdgovoraNaPost(`@${imeKorisnika} `);
+  };
+
+  const handlePosaljiOdgovorNaPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!odgovorNaPost || tekstOdgovoraNaPost.trim() === "") return;
+    setSavingReply(true);
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      setIsAuthenticated(false);
+      setSavingReply(false);
+      traziPrijavu("Prijavi se ili napravi nalog da odgovoriš na komentar.");
+      return;
+    }
+
+    const { data: korisnik } = await supabase
+      .from("korisnici")
+      .select("id, ime, prezime, is_verifikovan")
+      .eq("auth_user_id", user.id)
+      .single();
+
+    if (!korisnik) {
+      alert("Korisnik nije pronađen.");
+      setSavingReply(false);
+      return;
+    }
+
+    const cistUnos = tekstOdgovoraNaPost.trim();
+    const sadrzajZaBazu = `[[reply:${odgovorNaPost.id}]] ${cistUnos}`;
+
+    const { data: insertedReply, error } = await supabase
+      .from("forum_postovi")
+      .insert({
+        tema_id: Number(id),
+        autor_id: korisnik.id,
+        sadrzaj: sadrzajZaBazu,
+      })
+      .select("id, sadrzaj, kreirano_u, autor_id")
+      .single();
+
+    if (error) {
+      alert("Greška: " + error.message);
+    } else {
+      setPostovi([
+        ...postovi,
+        {
+          id: insertedReply?.id ?? Date.now(),
+          sadrzaj: sadrzajZaBazu,
+          kreirano_u: insertedReply?.kreirano_u || new Date().toISOString(),
+          autor_id: korisnik.id,
+          korisnici: {
+            id: korisnik.id,
+            ime: korisnik.ime || "Vi",
+            prezime: korisnik.prezime || "",
+            is_verifikovan: korisnik.is_verifikovan,
+          },
+        },
+      ]);
+      setOdgovorNaPost(null);
+      setTekstOdgovoraNaPost("");
+    }
+
+    setSavingReply(false);
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const parsirajKomentar = (post: any) => {
+    const tekst = typeof post?.sadrzaj === "string" ? post.sadrzaj : "";
+    const match = tekst.match(/^\[\[reply:([^\]]+)\]\]\s*([\s\S]*)$/);
+    if (!match) {
+      return {
+        parentId: null as string | null,
+        cistiTekst: tekst,
+      };
+    }
+    return {
+      parentId: String(match[1]).trim(),
+      cistiTekst: match[2],
+    };
+  };
+
+  const glavniPostovi = postovi.filter(
+    (post) => parsirajKomentar(post).parentId === null,
+  );
 
   const formatirajDatum = (datum: string) => {
     const d = new Date(datum);
@@ -299,6 +417,187 @@ export default function TemaDetaljiPage() {
       selektovaniKorisnik?.smjer ||
       selektovaniKorisnik?.godina_studija,
   );
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const renderFormaZaOdgovor = (targetPost: any) => {
+    const imeAutora = `${targetPost.korisnici?.ime || "Korisnik"} ${
+      targetPost.korisnici?.prezime || ""
+    }`.trim();
+
+    return (
+      <form
+        onSubmit={handlePosaljiOdgovorNaPost}
+        style={{
+          marginTop: "12px",
+          paddingTop: "12px",
+          borderTop: "1px solid rgba(255,255,255,0.08)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
+        }}
+      >
+        <div style={{ fontSize: "12px", color: "var(--text-gray)" }}>
+          Odgovaraš korisniku{" "}
+          <strong style={{ color: "white" }}>{imeAutora}</strong>
+        </div>
+        <textarea
+          value={tekstOdgovoraNaPost}
+          onChange={(e) => setTekstOdgovoraNaPost(e.target.value)}
+          placeholder={`Odgovori korisniku ${imeAutora}...`}
+          required
+          rows={2}
+          autoFocus
+          style={{
+            width: "100%",
+            background: "rgba(255,255,255,0.05)",
+            border: "1px solid rgba(255,255,255,0.12)",
+            padding: "10px 12px",
+            borderRadius: "10px",
+            color: "white",
+            outline: "none",
+            fontFamily: "'Inter', sans-serif",
+            fontSize: "13px",
+          }}
+        />
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+          <button
+            type="button"
+            onClick={() => {
+              setOdgovorNaPost(null);
+              setTekstOdgovoraNaPost("");
+            }}
+            style={{
+              background: "transparent",
+              border: "1px solid var(--glass-border)",
+              color: "var(--text-gray)",
+              padding: "6px 12px",
+              borderRadius: "8px",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Otkaži
+          </button>
+          <button
+            type="submit"
+            disabled={savingReply}
+            style={{
+              background: "var(--primary-orange)",
+              color: "white",
+              border: "none",
+              padding: "6px 14px",
+              borderRadius: "8px",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: savingReply ? "not-allowed" : "pointer",
+              opacity: savingReply ? 0.7 : 1,
+            }}
+          >
+            {savingReply ? "Slanje..." : "Pošalji odgovor"}
+          </button>
+        </div>
+      </form>
+    );
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const renderUgnijezdeniOdgovor = (reply: any) => {
+    const autorReplyId = reply.korisnici?.id ?? reply.autor_id;
+    const { cistiTekst } = parsirajKomentar(reply);
+    const jeAktivanOdgovor = odgovorNaPost?.id === reply.id;
+
+    return (
+      <div
+        key={reply.id}
+        style={{
+          marginTop: "10px",
+          marginLeft: "24px",
+          paddingLeft: "14px",
+          paddingTop: "10px",
+          paddingBottom: "6px",
+          borderLeft: "2px solid rgba(255, 87, 34, 0.55)",
+          background: "rgba(255, 255, 255, 0.02)",
+          borderRadius: "0 10px 10px 0",
+          paddingRight: "10px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "6px",
+            gap: "10px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => otvoriProfilKorisnika(reply.korisnici, autorReplyId)}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "white",
+              fontWeight: "600",
+              fontSize: "13.5px",
+              padding: 0,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              textDecoration: "none",
+            }}
+            title="Pogledaj profil korisnika"
+          >
+            <span>
+              {reply.korisnici?.ime} {reply.korisnici?.prezime}
+            </span>
+            <VerifiedBadge verified={reply.korisnici?.is_verifikovan} />
+          </button>
+          <span style={{ fontSize: "11.5px", color: "var(--text-gray)" }}>
+            {formatirajDatum(reply.kreirano_u)}
+          </span>
+        </div>
+
+        <p
+          style={{
+            color: "#ddd",
+            fontSize: "13.5px",
+            lineHeight: "1.5",
+            whiteSpace: "pre-line",
+            marginBottom: "6px",
+          }}
+        >
+          {cistiTekst}
+        </p>
+
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <button
+            type="button"
+            onClick={() => handleToggleOdgovorNaPost(reply)}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: jeAktivanOdgovor
+                ? "var(--primary-orange)"
+                : "var(--text-gray)",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+              padding: "2px 4px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+            }}
+          >
+            <i className="fa-solid fa-reply"></i>
+            <span>{jeAktivanOdgovor ? "Otkaži" : "Odgovori"}</span>
+          </button>
+        </div>
+
+        {jeAktivanOdgovor && renderFormaZaOdgovor(reply)}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -366,13 +665,15 @@ export default function TemaDetaljiPage() {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "6px",
-                textDecoration: "underline",
-                textUnderlineOffset: "3px",
+                textDecoration: "none",
               }}
               title="Pogledaj profil autora"
             >
               <i className="fa-regular fa-user"></i>
-              {tema.korisnici?.ime} {tema.korisnici?.prezime}
+              <span>
+                {tema.korisnici?.ime} {tema.korisnici?.prezime}
+              </span>
+              <VerifiedBadge verified={tema.korisnici?.is_verifikovan} />
             </button>
             <span>
               <i className="fa-regular fa-clock"></i>{" "}
@@ -412,8 +713,29 @@ export default function TemaDetaljiPage() {
               Još nema odgovora. Budi prvi!
             </p>
           ) : (
-            postovi.map((post) => {
+            glavniPostovi.map((post) => {
               const autorPostaId = post.korisnici?.id ?? post.autor_id;
+              const { cistiTekst } = parsirajKomentar(post);
+              const jeAktivanOdgovor = odgovorNaPost?.id === post.id;
+
+              const djecaIds = new Set<string>([String(post.id)]);
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const sviOdgovoriUBoxu: any[] = [];
+              let pronadjenoNovo = true;
+              while (pronadjenoNovo) {
+                pronadjenoNovo = false;
+                for (const p of postovi) {
+                  const pIdStr = String(p.id);
+                  if (djecaIds.has(pIdStr)) continue;
+                  const { parentId } = parsirajKomentar(p);
+                  if (parentId && djecaIds.has(parentId)) {
+                    djecaIds.add(pIdStr);
+                    sviOdgovoriUBoxu.push(p);
+                    pronadjenoNovo = true;
+                  }
+                }
+              }
+
               return (
                 <div
                   key={post.id}
@@ -446,12 +768,16 @@ export default function TemaDetaljiPage() {
                         fontSize: "15px",
                         padding: 0,
                         cursor: "pointer",
-                        textDecoration: "underline",
-                        textUnderlineOffset: "3px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        textDecoration: "none",
                       }}
                       title="Pogledaj profil korisnika"
                     >
-                      {post.korisnici?.ime} {post.korisnici?.prezime}
+                      <span>
+                        {post.korisnici?.ime} {post.korisnici?.prezime}
+                      </span>
+                      <VerifiedBadge verified={post.korisnici?.is_verifikovan} />
                     </button>
                     <span
                       style={{ fontSize: "12px", color: "var(--text-gray)" }}
@@ -459,16 +785,58 @@ export default function TemaDetaljiPage() {
                       {formatirajDatum(post.kreirano_u)}
                     </span>
                   </div>
+
                   <p
                     style={{
                       color: "#ddd",
                       fontSize: "14px",
                       lineHeight: "1.5",
                       whiteSpace: "pre-line",
+                      marginBottom: "10px",
                     }}
                   >
-                    {post.sadrzaj}
+                    {cistiTekst}
                   </p>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleOdgovorNaPost(post)}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: jeAktivanOdgovor
+                          ? "var(--primary-orange)"
+                          : "var(--text-gray)",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        padding: "2px 4px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                      }}
+                    >
+                      <i className="fa-solid fa-reply"></i>
+                      <span>{jeAktivanOdgovor ? "Otkaži" : "Odgovori"}</span>
+                    </button>
+                  </div>
+
+                  {jeAktivanOdgovor && renderFormaZaOdgovor(post)}
+
+                  {sviOdgovoriUBoxu.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: "12px",
+                        paddingTop: "8px",
+                        borderTop: "1px solid rgba(255,255,255,0.07)",
+                      }}
+                    >
+                      {sviOdgovoriUBoxu.map((reply) =>
+                        renderUgnijezdeniOdgovor(reply),
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -628,8 +996,18 @@ export default function TemaDetaljiPage() {
                 {(selektovaniKorisnik.prezime?.[0] || "").toUpperCase()}
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: "20px" }}>
-                  {selektovaniKorisnik.ime} {selektovaniKorisnik.prezime}
+                <h3
+                  style={{
+                    margin: 0,
+                    fontSize: "20px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                  }}
+                >
+                  <span>
+                    {selektovaniKorisnik.ime} {selektovaniKorisnik.prezime}
+                  </span>
+                  <VerifiedBadge verified={selektovaniKorisnik.is_verifikovan} />
                 </h3>
                 <p
                   style={{

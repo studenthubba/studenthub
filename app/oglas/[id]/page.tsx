@@ -320,9 +320,32 @@ export default function OglasDetaljiPage() {
       .single();
     if (!korisnik) return;
 
+    triggerSacuvajAnim();
+
+    if (jeSacuvan) {
+      const prethodnoSacuvano = jeSacuvan;
+      setJeSacuvan(false);
+
+      const { error } = await supabase
+        .from("sacuvani_oglasi")
+        .delete()
+        .eq("korisnik_id", korisnik.id)
+        .eq("oglas_id", oglas.id);
+
+      if (error) {
+        setJeSacuvan(prethodnoSacuvano);
+        setToast({ message: "Greška: " + error.message, type: "error" });
+      } else {
+        setToast({
+          message: "Oglas je uklonjen iz sačuvanih.",
+          type: "info",
+        });
+      }
+      return;
+    }
+
     const prethodnoSacuvano = jeSacuvan;
     setJeSacuvan(true);
-    triggerSacuvajAnim();
 
     const { error } = await supabase
       .from("sacuvani_oglasi")

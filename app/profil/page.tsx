@@ -37,9 +37,9 @@ const STATUS_META: Record<
   },
   odobreno: {
     label: "Odobreno",
-    boja: "#2ECC71",
-    bg: "rgba(46,204,113,0.15)",
-    ikona: "fa-circle-check",
+    boja: "#FF7849",
+    bg: "rgba(255, 87, 34, 0.16)",
+    ikona: "fa-certificate",
   },
   odbijeno: {
     label: "Odbijeno",
@@ -48,6 +48,71 @@ const STATUS_META: Record<
     ikona: "fa-circle-xmark",
   },
 };
+
+function VerifikovaniBedz({
+  naziv = "Verifikovan nalog",
+}: {
+  naziv?: string;
+}) {
+  return (
+    <span
+      title={naziv}
+      aria-label={naziv}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: "24px",
+        height: "24px",
+        borderRadius: "999px",
+        background:
+          "linear-gradient(135deg, rgba(255, 87, 34, 0.24), rgba(255, 138, 80, 0.12))",
+        border: "1px solid rgba(255, 112, 67, 0.55)",
+        boxShadow:
+          "0 0 14px rgba(255, 87, 34, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+        backdropFilter: "blur(8px)",
+        verticalAlign: "middle",
+        flexShrink: 0,
+      }}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        style={{ display: "block", flexShrink: 0 }}
+      >
+        <defs>
+          <linearGradient
+            id="orangeBadgeGrad"
+            x1="2"
+            y1="2"
+            x2="22"
+            y2="22"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#FF8A50" />
+            <stop offset="100%" stopColor="#FF5722" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M12 2.25L14.78 4.45L18.24 4.18L19.04 7.56L21.95 9.46L20.54 12.64L21.95 15.82L19.04 17.72L18.24 21.1L14.78 20.83L12 23.03L9.22 20.83L5.76 21.1L4.96 17.72L2.05 15.82L3.46 12.64L2.05 9.46L4.96 7.56L5.76 4.18L9.22 4.45L12 2.25Z"
+          fill="url(#orangeBadgeGrad)"
+          stroke="rgba(255,255,255,0.35)"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M8.5 12.6L10.8 14.9L15.7 9.9"
+          stroke="#FFFFFF"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
 
 const CROP_SIZE = 260;
 const OUTPUT_SIZE = 400;
@@ -157,13 +222,17 @@ export default function ProfilPage() {
 
         if (data.uloga === "student") {
           const trenutniStatus = await dohvatiStatusVerifikacije(data.id);
-          setStatusVerifikacije(trenutniStatus);
+          setStatusVerifikacije(
+            data.is_verifikovan ? "odobreno" : trenutniStatus,
+          );
 
           const { data: sacuvaniData } = await supabase
             .from("sacuvani_oglasi")
             .select(`id, oglas:oglas_id (id, naslov, cijena, tip, lokacija)`)
             .eq("korisnik_id", data.id);
           if (sacuvaniData) setSacuvani(sacuvaniData);
+        } else if (data.is_verifikovan) {
+          setStatusVerifikacije("odobreno");
         }
       }
       setLoading(false);
@@ -351,44 +420,44 @@ export default function ProfilPage() {
   };
 
   const handleSacuvaj = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!profil) return;
-  setSaving(true);
+    e.preventDefault();
+    if (!profil) return;
+    setSaving(true);
 
-  const čistTelefon = telefon.trim() || null;
+    const čistTelefon = telefon.trim() || null;
 
-  const { error } = await supabase
-    .from("korisnici")
-    .update({
-      ime: ime.trim(),
-      prezime: prezime.trim(),
-      telefon: čistTelefon,
-      fakultet_id: fakultetId ? parseInt(fakultetId, 10) : null,
-      grad: grad.trim(),
-    })
-    .eq("id", profil.id);
+    const { error } = await supabase
+      .from("korisnici")
+      .update({
+        ime: ime.trim(),
+        prezime: prezime.trim(),
+        telefon: čistTelefon,
+        fakultet_id: fakultetId ? parseInt(fakultetId, 10) : null,
+        grad: grad.trim(),
+      })
+      .eq("id", profil.id);
 
-  setSaving(false);
+    setSaving(false);
 
-  if (error) {
-    alert("Greška pri čuvanju: " + error.message);
-    return;
-  }
+    if (error) {
+      alert("Greška pri čuvanju: " + error.message);
+      return;
+    }
 
-  setProfil((prev: Record<string, unknown> | null) =>
-    prev
-      ? {
-          ...prev,
-          ime: ime.trim(),
-          prezime: prezime.trim(),
-          telefon: čistTelefon,
-          fakultet_id: fakultetId ? parseInt(fakultetId, 10) : null,
-          grad: grad.trim(),
-        }
-      : prev,
-  );
-  alert("Podaci su uspješno sačuvani!");
-};
+    setProfil((prev: Record<string, unknown> | null) =>
+      prev
+        ? {
+            ...prev,
+            ime: ime.trim(),
+            prezime: prezime.trim(),
+            telefon: čistTelefon,
+            fakultet_id: fakultetId ? parseInt(fakultetId, 10) : null,
+            grad: grad.trim(),
+          }
+        : prev,
+    );
+    alert("Podaci su uspješno sačuvani!");
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -500,7 +569,11 @@ export default function ProfilPage() {
     );
   }
 
-  const meta = STATUS_META[statusVerifikacije];
+  const jeVerifikovan =
+    Boolean(profil?.is_verifikovan) || statusVerifikacije === "odobreno";
+  const meta = jeVerifikovan
+    ? STATUS_META.odobreno
+    : STATUS_META[statusVerifikacije];
   const jeFirma = profil?.uloga === "firma";
 
   const ukupnoOglasa = mojiOglasi.length;
@@ -547,8 +620,12 @@ export default function ProfilPage() {
                 borderRadius: "50%",
                 position: "relative",
                 overflow: "hidden",
-                border: "4px solid rgba(255,255,255,0.1)",
-                boxShadow: "0 10px 30px rgba(255, 87, 34, 0.3)",
+                border: jeVerifikovan
+                  ? "3px solid rgba(255, 112, 67, 0.75)"
+                  : "4px solid rgba(255,255,255,0.1)",
+                boxShadow: jeVerifikovan
+                  ? "0 10px 30px rgba(255, 87, 34, 0.42)"
+                  : "0 10px 30px rgba(255, 87, 34, 0.3)",
               }}
             >
               {slikaUrl ? (
@@ -624,11 +701,16 @@ export default function ProfilPage() {
               marginBottom: "5px",
               display: "flex",
               alignItems: "center",
+              justifyContent: "center",
+              flexWrap: "wrap",
               gap: "8px",
               color: "white",
             }}
           >
-            {profil?.ime} {profil?.prezime}
+            <span>
+              {profil?.ime} {profil?.prezime}
+            </span>
+            {jeVerifikovan && <VerifikovaniBedz />}
           </div>
           <p style={{ color: "#B0B0C0", fontSize: "14px" }}>
             {jeFirma ? "Firma" : "Student"}
@@ -686,6 +768,9 @@ export default function ProfilPage() {
                     padding: "8px 14px",
                     borderRadius: "999px",
                     background: meta.bg,
+                    border: jeVerifikovan
+                      ? "1px solid rgba(255, 112, 67, 0.4)"
+                      : "none",
                     color: meta.boja,
                     fontSize: "13px",
                     fontWeight: 600,
@@ -693,31 +778,32 @@ export default function ProfilPage() {
                 >
                   <i className={`fa-solid ${meta.ikona}`}></i> {meta.label}
                 </div>
-                {(statusVerifikacije === "nije_verificiran" ||
-                  statusVerifikacije === "odbijeno") && (
-                  <button
-                    type="button"
-                    onClick={() => setModalVerifikacijaOpen(true)}
-                    style={{
-                      background: "var(--primary-orange)",
-                      color: "white",
-                      border: "none",
-                      padding: "10px 18px",
-                      borderRadius: "10px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)",
-                    }}
-                  >
-                    <i
-                      className="fa-solid fa-paper-plane"
-                      style={{ marginRight: 8 }}
-                    ></i>{" "}
-                    Verifikuj se
-                  </button>
-                )}
+                {!jeVerifikovan &&
+                  (statusVerifikacije === "nije_verificiran" ||
+                    statusVerifikacije === "odbijeno") && (
+                    <button
+                      type="button"
+                      onClick={() => setModalVerifikacijaOpen(true)}
+                      style={{
+                        background: "var(--primary-orange)",
+                        color: "white",
+                        border: "none",
+                        padding: "10px 18px",
+                        borderRadius: "10px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        boxShadow: "0 4px 15px rgba(255, 87, 34, 0.3)",
+                      }}
+                    >
+                      <i
+                        className="fa-solid fa-paper-plane"
+                        style={{ marginRight: 8 }}
+                      ></i>{" "}
+                      Verifikuj se
+                    </button>
+                  )}
               </div>
-              {statusVerifikacije === "na_cekanju" && (
+              {!jeVerifikovan && statusVerifikacije === "na_cekanju" && (
                 <p style={{ marginTop: 12, fontSize: 13, color: "#B0B0C0" }}>
                   Tvoj zahtjev je poslan. Admin će ga pregledati u najkraćem
                   roku.

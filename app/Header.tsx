@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase";
@@ -153,6 +153,8 @@ export default function Header() {
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [punoIme, setPunoIme] = useState<string>("Korisnik");
+  const [inicijal, setInicijal] = useState<string>("K");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fakulteti, setFakulteti] = useState<any[]>([]);
   const [toast, setToast] = useState<{
@@ -160,11 +162,14 @@ export default function Header() {
     type: "success" | "error" | "info";
   } | null>(null);
 
-  // --- STANJA ZA NOTIFIKACIJE ---
+  // --- STANJA ZA PROFILNI MENI I NOTIFIKACIJE ---
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifikacije, setNotifikacije] = useState<Notifikacija[]>([]);
   const [korisnikId, setKorisnikId] = useState<number | null>(null);
   const [neprocitane, setNeprocitane] = useState(0);
+  const [brojUKorpi, setBrojUKorpi] = useState(0);
+  const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const modalOnCloseRef = useRef<(() => void) | null>(null);
   const isModalOpenRef = useRef(false);
@@ -172,9 +177,69 @@ export default function Header() {
     null,
   );
 
+  const osvjeziBrojUKorpi = useCallback(
+    async (ciljniKorisnikId?: number | null) => {
+      const idZaUpit =
+        ciljniKorisnikId !== undefined ? ciljniKorisnikId : korisnikId;
+      if (idZaUpit === null) {
+        setBrojUKorpi(0);
+        return;
+      }
+
+      const { count, error } = await supabase
+        .from("korpa_stavke")
+        .select("id", { count: "exact", head: true })
+        .eq("korisnik_id", idZaUpit);
+
+      if (error) {
+        return;
+      }
+
+      setBrojUKorpi(count ?? 0);
+    },
+    [korisnikId, supabase],
+  );
+
+  useEffect(() => {
+    if (korisnikId === null) {
+      setBrojUKorpi(0);
+      return;
+    }
+
+    let aktivan = true;
+
+    const ucitajKorpu = async () => {
+      const { count, error } = await supabase
+        .from("korpa_stavke")
+        .select("id", { count: "exact", head: true })
+        .eq("korisnik_id", korisnikId);
+
+      if (!aktivan || error) return;
+
+      setBrojUKorpi(count ?? 0);
+    };
+
+    void ucitajKorpu();
+
+    const handleKorpaEvent = () => {
+      void osvjeziBrojUKorpi(korisnikId);
+    };
+    window.addEventListener("studenthub:korpa-updated", handleKorpaEvent);
+
+    return () => {
+      aktivan = false;
+      window.removeEventListener("studenthub:korpa-updated", handleKorpaEvent);
+    };
+  }, [korisnikId, pathname, supabase, osvjeziBrojUKorpi]);
+
   useEffect(() => {
     isModalOpenRef.current = isModalOpen;
   }, [isModalOpen]);
+
+  useEffect(() => {
+    setNotifOpen(false);
+    setProfileMenuOpen(false);
+  }, [pathname]);
 
   const closeAuthModal = (triggerCallback = true) => {
     const callback = modalOnCloseRef.current;
@@ -230,10 +295,17 @@ export default function Header() {
       ) {
         setNotifOpen(false);
       }
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setNotifOpen(false);
+        setProfileMenuOpen(false);
         if (isModalOpenRef.current) {
           closeAuthModal(true);
         }
@@ -248,6 +320,76 @@ export default function Header() {
   }, []);
 
   useEffect(() => {
+    const postaviPodatkeKorisnika = async (currentUser: {
+      id: string;
+      email?: string | null;
+      user_metadata?: Record<string, unknown>;
+    }) => {
+      const metaIme =
+        typeof currentUser.user_metadata?.ime === "string"
+          ? currentUser.user_metadata.ime
+          : "";
+      const metaPrezime =
+        typeof currentUser.user_metadata?.prezime === "string"
+          ? currentUser.user_metadata.prezime
+          : "";
+
+      const fallbackIme =
+        [metaIme, metaPrezime].filter(Boolean).join(" ") ||
+        currentUser.email ||
+        "Korisnik";
+      const fallbackInicijal =
+        metaIme.trim().charAt(0).toUpperCase() ||
+        currentUser.email?.trim().charAt(0).toUpperCase() ||
+        "K";
+
+      setPunoIme(fallbackIme);
+      setInicijal(fallbackInicijal);
+
+      await osigurajProfilKorisnika(currentUser);
+
+      const metaRole = currentUser.user_metadata?.uloga;
+      if (isValidRole(metaRole)) {
+        setUserRole(metaRole);
+      }
+
+      const { data: korisnik } = await supabase
+        .from("korisnici")
+        .select("id, ime, prezime, uloga, slika_url")
+        .eq("auth_user_id", currentUser.id)
+        .maybeSingle();
+
+      if (isValidRole(korisnik?.uloga)) {
+        setUserRole(korisnik.uloga);
+      }
+
+      if (korisnik?.id) {
+        setKorisnikId(korisnik.id);
+      }
+
+      const imeKorisnika =
+        [korisnik?.ime, korisnik?.prezime].filter(Boolean).join(" ") ||
+        fallbackIme;
+      setPunoIme(imeKorisnika);
+      setInicijal(
+        korisnik?.ime?.trim().charAt(0).toUpperCase() || fallbackInicijal,
+      );
+      setAvatarUrl(korisnik?.slika_url || null);
+    };
+
+    const resetujStanjeKorisnika = () => {
+      setUserRole(null);
+      setKorisnikId(null);
+      setBrojUKorpi(0);
+      setAvatarUrl(null);
+      setPunoIme("Korisnik");
+      setInicijal("K");
+      setProfileMenuOpen(false);
+      setNotifOpen(false);
+      setNotifikacije([]);
+      setNeprocitane(0);
+    };
+
     const init = async () => {
       const {
         data: { session },
@@ -257,34 +399,9 @@ export default function Header() {
 
       if (currentUser) {
         setKorisnikId(null);
-        await osigurajProfilKorisnika(currentUser);
-
-        const metaRole = currentUser.user_metadata?.uloga;
-        if (isValidRole(metaRole)) {
-          setUserRole(metaRole);
-        }
-
-        const { data: korisnik } = await supabase
-          .from("korisnici")
-          .select("id, uloga, slika_url")
-          .eq("auth_user_id", currentUser.id)
-          .single();
-
-        if (isValidRole(korisnik?.uloga)) {
-          setUserRole(korisnik.uloga);
-        }
-
-        if (korisnik?.id) {
-          setKorisnikId(korisnik.id);
-        }
-
-        setAvatarUrl(korisnik?.slika_url || null);
+        await postaviPodatkeKorisnika(currentUser);
       } else {
-        setUserRole(null);
-        setKorisnikId(null);
-        setAvatarUrl(null);
-        setNotifikacije([]);
-        setNeprocitane(0);
+        resetujStanjeKorisnika();
       }
 
       const { data: fakultetiData } = await supabase
@@ -305,31 +422,9 @@ export default function Header() {
 
       if (currentUser) {
         setKorisnikId(null);
-        const metaRole = currentUser.user_metadata?.uloga;
-        if (isValidRole(metaRole)) {
-          setUserRole(metaRole);
-        }
-
-        void osigurajProfilKorisnika(currentUser).then(() =>
-          supabase
-            .from("korisnici")
-            .select("id, uloga, slika_url")
-            .eq("auth_user_id", currentUser.id)
-            .single()
-            .then(({ data }) => {
-              if (isValidRole(data?.uloga)) {
-                setUserRole(data.uloga);
-              }
-              if (data?.id) setKorisnikId(data.id);
-              setAvatarUrl(data?.slika_url || null);
-            }),
-        );
+        void postaviPodatkeKorisnika(currentUser);
       } else {
-        setUserRole(null);
-        setKorisnikId(null);
-        setAvatarUrl(null);
-        setNotifikacije([]);
-        setNeprocitane(0);
+        resetujStanjeKorisnika();
       }
     });
 
@@ -382,6 +477,23 @@ export default function Header() {
       void supabase.removeChannel(channel);
     };
   }, [korisnikId, supabase]);
+
+  const handleLogout = async () => {
+    setProfileMenuOpen(false);
+    setNotifOpen(false);
+    await supabase.auth.signOut();
+    setUser(null);
+    setUserRole(null);
+    setKorisnikId(null);
+    setBrojUKorpi(0);
+    setAvatarUrl(null);
+    setToast({
+      message: "Uspješno ste odjavljeni.",
+      type: "info",
+    });
+    router.push("/");
+    router.refresh();
+  };
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -838,6 +950,111 @@ export default function Header() {
         }
       `}</style>
 
+      <style jsx global>{`
+        .profile-dropdown {
+          position: absolute;
+          top: 52px;
+          right: 0;
+          width: 232px;
+          background: rgba(16, 16, 34, 0.96);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 16px;
+          padding: 6px;
+          box-shadow:
+            0 20px 50px rgba(0, 0, 0, 0.6),
+            0 0 0 1px rgba(255, 87, 34, 0.12);
+          z-index: 2000;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          animation: notifPop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .profile-dropdown-header {
+          padding: 10px 12px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          margin-bottom: 2px;
+        }
+
+        .profile-dropdown-name {
+          color: #ffffff;
+          font-size: 13.5px;
+          font-weight: 700;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .profile-dropdown-email {
+          color: #b0b0c0;
+          font-size: 11.5px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          margin-top: 2px;
+        }
+
+        .profile-dropdown a.profile-dropdown-link,
+        .profile-dropdown a.profile-dropdown-link:visited {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 10px 12px;
+          border-radius: 10px;
+          color: #f3f4f6;
+          text-decoration: none;
+          font-size: 13.5px;
+          font-weight: 500;
+          line-height: 1.2;
+          transition:
+            background 0.15s ease,
+            color 0.15s ease;
+        }
+
+        .profile-dropdown a.profile-dropdown-link:hover {
+          background: rgba(255, 87, 34, 0.15);
+          color: #ffffff;
+          text-decoration: none;
+        }
+
+        .profile-dropdown .profile-dropdown-icon {
+          color: #ff7043;
+          width: 16px;
+          text-align: center;
+          flex-shrink: 0;
+        }
+
+        .profile-dropdown .profile-dropdown-chevron {
+          margin-left: auto;
+          color: rgba(176, 176, 192, 0.65);
+          font-size: 11px;
+        }
+
+        .profile-dropdown button.profile-dropdown-logout {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+          padding: 10px 12px;
+          border-radius: 10px;
+          border: none;
+          background: transparent;
+          color: #ff5a4f;
+          font-size: 13.5px;
+          font-weight: 600;
+          line-height: 1.2;
+          cursor: pointer;
+          text-align: left;
+          transition: background 0.15s ease;
+        }
+
+        .profile-dropdown button.profile-dropdown-logout:hover {
+          background: rgba(255, 59, 48, 0.15);
+        }
+      `}</style>
+
       {toast && (
         <Toast
           message={toast.message}
@@ -965,6 +1182,27 @@ export default function Header() {
                   style={{ position: "relative" }}
                 >
                   <i className="fa-solid fa-cart-shopping"></i>
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: "-4px",
+                      right: "-4px",
+                      background: "var(--primary-orange, #ff5722)",
+                      color: "white",
+                      fontSize: "10px",
+                      fontWeight: "bold",
+                      borderRadius: "999px",
+                      minWidth: "17px",
+                      height: "17px",
+                      padding: "0 4px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      border: "2px solid var(--bg-dark)",
+                    }}
+                  >
+                    {brojUKorpi}
+                  </span>
                 </Link>
                 <Link href="/poruke" className="btn-icon" title="Poruke">
                   <i className="fa-solid fa-comment-dots"></i>
@@ -972,7 +1210,10 @@ export default function Header() {
                 <div ref={notifRef} style={{ position: "relative" }}>
                   <button
                     type="button"
-                    onClick={() => setNotifOpen((prev) => !prev)}
+                    onClick={() => {
+                      setNotifOpen((prev) => !prev);
+                      setProfileMenuOpen(false);
+                    }}
                     className={`btn-icon notif-bell-btn ${notifOpen ? "open" : ""}`}
                     title="Notifikacije"
                     aria-label="Notifikacije"
@@ -1111,36 +1352,89 @@ export default function Header() {
                   )}
                 </div>
 
-                <Link
-                  href="/profil"
-                  className="btn-icon"
-                  title="Profil"
-                  style={{
-                    background: avatarUrl
-                      ? "transparent"
-                      : "linear-gradient(135deg, var(--gradient-start), var(--gradient-end))",
-                    color: "white",
-                    overflow: "hidden",
-                    padding: avatarUrl ? 0 : undefined,
-                  }}
-                >
-                  {avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={avatarUrl}
-                      alt="Profil"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        borderRadius: "50%",
-                        display: "block",
-                      }}
-                    />
-                  ) : (
-                    user.user_metadata?.ime?.charAt(0) || "K"
+                <div ref={profileRef} style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen((prev) => !prev);
+                      setNotifOpen(false);
+                    }}
+                    className="btn-icon"
+                    title="Profil"
+                    aria-label="Meni profila"
+                    aria-expanded={profileMenuOpen}
+                    aria-haspopup="menu"
+                    style={{
+                      background: avatarUrl
+                        ? "transparent"
+                        : "linear-gradient(135deg, var(--gradient-start), var(--gradient-end))",
+                      color: "white",
+                      overflow: "hidden",
+                      padding: avatarUrl ? 0 : undefined,
+                      border: profileMenuOpen
+                        ? "2px solid #FF8A50"
+                        : undefined,
+                    }}
+                  >
+                    {avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatarUrl}
+                        alt="Profil"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          borderRadius: "50%",
+                          display: "block",
+                        }}
+                      />
+                    ) : (
+                      inicijal
+                    )}
+                  </button>
+
+                  {profileMenuOpen && (
+                    <div className="profile-dropdown" role="menu">
+                      <div className="profile-dropdown-header">
+                        <div className="profile-dropdown-name">{punoIme}</div>
+                        {user?.email && (
+                          <div className="profile-dropdown-email">
+                            {user.email}
+                          </div>
+                        )}
+                      </div>
+
+                      <Link
+                        href="/profil"
+                        role="menuitem"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="profile-dropdown-link"
+                      >
+                        <i className="fa-solid fa-user profile-dropdown-icon"></i>
+                        <span>Moj profil</span>
+                        <i className="fa-solid fa-chevron-right profile-dropdown-chevron"></i>
+                      </Link>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleLogout}
+                        className="profile-dropdown-logout"
+                      >
+                        <i
+                          className="fa-solid fa-right-from-bracket"
+                          style={{
+                            width: "16px",
+                            textAlign: "center",
+                            flexShrink: 0,
+                          }}
+                        ></i>
+                        <span>Odjavi se</span>
+                      </button>
+                    </div>
                   )}
-                </Link>
+                </div>
               </>
             )}
           </div>
@@ -1287,12 +1581,35 @@ export default function Header() {
             color: pathname === "/korpa" ? "var(--primary-orange)" : "#B0B0C0",
             textDecoration: "none",
             fontSize: "9.5px",
+            position: "relative",
           }}
         >
-          <i
-            className="fa-solid fa-cart-shopping"
-            style={{ fontSize: "17px" }}
-          ></i>
+          <span style={{ position: "relative", display: "inline-flex" }}>
+            <i
+              className="fa-solid fa-cart-shopping"
+              style={{ fontSize: "17px" }}
+            ></i>
+            <span
+              style={{
+                position: "absolute",
+                top: "-6px",
+                right: "-10px",
+                background: "var(--primary-orange, #ff5722)",
+                color: "white",
+                fontSize: "9px",
+                fontWeight: "bold",
+                borderRadius: "999px",
+                minWidth: "14px",
+                height: "14px",
+                padding: "0 3px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {brojUKorpi}
+            </span>
+          </span>
           <span>Korpa</span>
         </Link>
 
