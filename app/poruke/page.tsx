@@ -123,10 +123,14 @@ function PorukeContent() {
 
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const sagovornik = ostaliUcesnici?.korisnici as any;
+              const jeDirektniChat = !sobaObj.oglas_id;
 
               return {
                 id: sobaObj.id,
-                oglasNaslov: sobaObj.oglas?.naslov || "Nepoznat oglas",
+                jeDirektniChat,
+                oglasNaslov: jeDirektniChat
+                  ? "Cimer match"
+                  : sobaObj.oglas?.naslov || "Oglas",
                 sagovornikIme: sagovornik
                   ? `${sagovornik.ime} ${sagovornik.prezime}`
                   : "Nepoznat korisnik",
@@ -559,7 +563,7 @@ function PorukeContent() {
                 <EmptyState
                   icon="fa-comments"
                   title="Još nema poruka"
-                  description="Otvori neki oglas i pošalji prvu poruku vlasniku ili kolegi."
+                  description="Otvori neki oglas ili se spoji s cimerom i započni razgovor."
                   compact
                   actionLabel="Istraži oglase"
                   actionHref="/svioglasi"
@@ -625,7 +629,9 @@ function PorukeContent() {
                         <p
                           style={{
                             fontSize: "12px",
-                            color: "var(--text-gray)",
+                            color: soba.jeDirektniChat
+                              ? "#ffb088"
+                              : "var(--text-gray)",
                             margin: 0,
                             whiteSpace: "nowrap",
                             overflow: "hidden",
@@ -752,16 +758,16 @@ function PorukeContent() {
                       <p
                         style={{
                           fontSize: "12px",
-                          color: "#4CAF50",
+                          color: aktivnaSobaObj?.jeDirektniChat
+                            ? "#ffb088"
+                            : "var(--text-gray)",
                           margin: "2px 0 0 0",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                         }}
                       >
-                        {aktivnaSobaObj?.oglasNaslov
-                          ? `${aktivnaSobaObj.oglasNaslov} • Aktivan razgovor`
-                          : "Aktivan razgovor"}
+                        {aktivnaSobaObj?.oglasNaslov || "Cimer match"}
                       </p>
                     </div>
                   </div>

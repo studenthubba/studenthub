@@ -6,6 +6,7 @@ import { createClient } from "../../lib/supabase";
 import { otvoriKolegaChatSobu } from "../../lib/chat";
 import Header, { openAuthModal } from "../Header";
 import EmptyState from "../components/EmptyState";
+import Toast from "../components/Toast";
 
 interface Fakultet {
   id: number | string;
@@ -36,6 +37,10 @@ export default function KolegePage() {
   );
   const [loading, setLoading] = useState(true);
   const [otvaranjeChatId, setOtvaranjeChatId] = useState<number | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error" | "info";
+  } | null>(null);
 
   // Filteri
   const [searchQuery, setSearchQuery] = useState("");
@@ -250,7 +255,10 @@ export default function KolegePage() {
     setOtvaranjeChatId(null);
 
     if (error || !sobaId) {
-      alert(error || "Nije moguće otvoriti chat sobu.");
+      setToast({
+        message: error || "Nije moguće otvoriti chat sobu.",
+        type: "error",
+      });
       return;
     }
 
@@ -563,6 +571,14 @@ export default function KolegePage() {
         <div className="shape shape-2"></div>
         <div className="shape shape-3"></div>
       </div>
+
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
 
       <Header />
 

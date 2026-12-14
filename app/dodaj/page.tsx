@@ -6,12 +6,19 @@ import { createClient } from "../../lib/supabase";
 import Toast from "../components/Toast";
 import Header from "../Header";
 
-const MAX_SLIKA_BAJTOVA = 5 * 1024 * 1024; // 5 MB
+const MAX_SLIKA_BAJTOVA = 5 * 1024 * 1024; // 5 MB po slici
+const MAX_SLIKA_PO_OGLASU = 8;
+
+interface OdabranaSlika {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
 
 export default function DodajOglasPage() {
   const [loading, setLoading] = useState(false);
   const [tipOglasa, setTipOglasa] = useState("");
-  const [slika, setSlika] = useState<File | null>(null);
+  const [slike, setSlike] = useState<OdabranaSlika[]>([]);
   const [jePremium, setJePremium] = useState(false);
   const [jeFirma, setJeFirma] = useState(false);
   const [loadingUloga, setLoadingUloga] = useState(true);
@@ -24,6 +31,8 @@ export default function DodajOglasPage() {
   const [satiDnevno, setSatiDnevno] = useState("8");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const slikeRef = useRef<OdabranaSlika[]>([]);
+
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error" | "info";
@@ -31,6 +40,16 @@ export default function DodajOglasPage() {
 
   const supabase = createClient();
   const router = useRouter();
+
+  useEffect(() => {
+    slikeRef.current = slike;
+  }, [slike]);
+
+  useEffect(() => {
+    return () => {
+      slikeRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    };
+  }, []);
 
   useEffect(() => {
     const provjeriUlogu = async () => {
@@ -53,30 +72,79 @@ export default function DodajOglasPage() {
     provjeriUlogu();
   }, [supabase]);
 
-  const handleOdabirSlike = (file: File | undefined) => {
-    if (!file) return;
+  const podrzavaViseSlika = tipOglasa === "skripte" || tipOglasa === "stanovi";
 
-    if (!file.type.startsWith("image/")) {
-      setSlika(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+  const handleDodajSlike = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+
+    const kandidati = Array.from(fileList);
+    const noveSlike: OdabranaSlika[] = [];
+    let odbijenoFormat = false;
+    let odbijenoVelicina = false;
+    let odbijenoLimit = false;
+
+    const trenutniBroj = podrzavaViseSlika ? slike.length : 0;
+
+    for (const file of kandidati) {
+      if (!file.type.startsWith("image/")) {
+        odbijenoFormat = true;
+        continue;
+      }
+
+      if (file.size > MAX_SLIKA_BAJTOVA) {
+        odbijenoVelicina = true;
+        continue;
+      }
+
+      if (trenutniBroj + noveSlike.length >= MAX_SLIKA_PO_OGLASU) {
+        odbijenoLimit = true;
+        break;
+      }
+
+      noveSlike.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
+    }
+
+    if (noveSlike.length > 0) {
+      if (podrzavaViseSlika) {
+        setSlike((prev) => [...prev, ...noveSlike]);
+      } else {
+        setSlike((prev) => {
+          prev.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+          return [noveSlike[0]];
+        });
+      }
+    }
+
+    if (fileInputRef.current) fileInputRef.current.value = "";
+
+    if (odbijenoFormat) {
       setToast({
         message: "Dozvoljeni su samo slikovni fajlovi (JPG, PNG, WEBP...).",
         type: "error",
       });
-      return;
-    }
-
-    if (file.size > MAX_SLIKA_BAJTOVA) {
-      setSlika(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    } else if (odbijenoVelicina) {
       setToast({
-        message: "Slika ne može biti veća od 5 MB.",
+        message: "Svaka slika mora biti manja od 5 MB.",
         type: "error",
       });
-      return;
+    } else if (odbijenoLimit) {
+      setToast({
+        message: `Možeš dodati najviše ${MAX_SLIKA_PO_OGLASU} slika po oglasu.`,
+        type: "info",
+      });
     }
+  };
 
-    setSlika(file);
+  const handleUkloniSliku = (idSlike: string) => {
+    setSlike((prev) => {
+      const pronadjena = prev.find((item) => item.id === idSlike);
+      if (pronadjena) URL.revokeObjectURL(pronadjena.previewUrl);
+      return prev.filter((item) => item.id !== idSlike);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -100,11 +168,19 @@ export default function DodajOglasPage() {
 
     let opis = (form.elements.namedItem("opis") as HTMLTextAreaElement).value;
 
-    const cijenaElement = form.elements.namedItem("cijena") as HTMLInputElement;
+    const cijenaElement = form.elements.namedItem("cijena") as HTMLInputElement | null;
+    const cijenaRaw = cijenaElement?.value?.trim();
     const cijena =
-      cijenaElement && cijenaElement.value
-        ? parseFloat(cijenaElement.value)
-        : null;
+      cijenaRaw !== undefined && cijenaRaw !== "" ? parseFloat(cijenaRaw) : null;
+
+    if (cijena !== null && (Number.isNaN(cijena) || cijena < 0)) {
+      setToast({
+        message: "Unesi ispravnu cijenu (0 ili veći broj).",
+        type: "error",
+      });
+      setLoading(false);
+      return;
+    }
 
     if (tipOglasa === "poslovi") {
       const detalji = `
@@ -180,34 +256,49 @@ Sati rada dnevno: ${satiDnevno}h
     }
 
     let upozorenjeSlike: string | null = null;
+    const redoviZaUpis: {
+      oglas_id: number;
+      slika_url: string;
+      redoslijed: number;
+    }[] = [];
 
-    if (slika && noviOglas) {
-      const fileExt = slika.name.split(".").pop()?.toLowerCase() || "jpg";
-      const fileName = `${korisnik.id}/${Date.now()}.${fileExt}`;
-      const { error: uploadError } = await supabase.storage
-        .from("oglasi-slike")
-        .upload(fileName, slika);
+    if (slike.length > 0 && noviOglas) {
+      for (let i = 0; i < slike.length; i++) {
+        const stavka = slike[i];
+        const fileExt =
+          stavka.file.name.split(".").pop()?.toLowerCase() || "jpg";
+        const fileName = `${korisnik.id}/${Date.now()}-${i}.${fileExt}`;
 
-      if (uploadError) {
-        upozorenjeSlike =
-          "Oglas je objavljen, ali upload slike nije uspio: " +
-          uploadError.message;
-      } else {
+        const { error: uploadError } = await supabase.storage
+          .from("oglasi-slike")
+          .upload(fileName, stavka.file);
+
+        if (uploadError) {
+          upozorenjeSlike =
+            "Oglas je objavljen, ali upload neke od slika nije uspio: " +
+            uploadError.message;
+          continue;
+        }
+
         const {
           data: { publicUrl },
         } = supabase.storage.from("oglasi-slike").getPublicUrl(fileName);
 
+        redoviZaUpis.push({
+          oglas_id: noviOglas.id,
+          slika_url: publicUrl,
+          redoslijed: redoviZaUpis.length,
+        });
+      }
+
+      if (redoviZaUpis.length > 0) {
         const { error: slikeInsertError } = await supabase
           .from("oglasi_slike")
-          .insert({
-            oglas_id: noviOglas.id,
-            slika_url: publicUrl,
-            redoslijed: 0,
-          });
+          .insert(redoviZaUpis);
 
         if (slikeInsertError) {
           upozorenjeSlike =
-            "Oglas je objavljen, ali slika nije sačuvana u bazi: " +
+            "Oglas je objavljen, ali slike nisu sačuvane u bazi: " +
             slikeInsertError.message;
         }
       }
@@ -651,6 +742,8 @@ Sati rada dnevno: ${satiDnevno}h
                   <input
                     name="cijena"
                     type="number"
+                    min="0"
+                    step="0.01"
                     placeholder="npr. 800"
                     style={{
                       width: "100%",
@@ -688,6 +781,8 @@ Sati rada dnevno: ${satiDnevno}h
                 <input
                   name="cijena"
                   type="number"
+                  min="0"
+                  step="0.01"
                   placeholder="npr. 250"
                   style={{
                     width: "100%",
@@ -704,39 +799,77 @@ Sati rada dnevno: ${satiDnevno}h
             )}
 
             {tipOglasa === "skripte" && (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px",
-                  animation: "fadeIn 0.4s ease",
-                }}
-              >
-                <label
+              <>
+                <div
                   style={{
-                    fontSize: "14px",
-                    color: "var(--text-gray)",
-                    fontWeight: "500",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                    animation: "fadeIn 0.4s ease",
                   }}
                 >
-                  Fakultet / Predmet
-                </label>
-                <input
-                  name="predmet"
-                  type="text"
-                  placeholder="npr. ETF, Analiza 2"
+                  <label
+                    style={{
+                      fontSize: "14px",
+                      color: "var(--text-gray)",
+                      fontWeight: "500",
+                    }}
+                  >
+                    Cijena (KM)
+                  </label>
+                  <input
+                    name="cijena"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="npr. 15"
+                    style={{
+                      width: "100%",
+                      background: "rgba(255, 255, 255, 0.05)",
+                      border: "1px solid rgba(255, 255, 255, 0.1)",
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      color: "white",
+                      fontSize: "15px",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+
+                <div
                   style={{
-                    width: "100%",
-                    background: "rgba(255, 255, 255, 0.05)",
-                    border: "1px solid rgba(255, 255, 255, 0.1)",
-                    padding: "14px 16px",
-                    borderRadius: "12px",
-                    color: "white",
-                    fontSize: "15px",
-                    outline: "none",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                    animation: "fadeIn 0.4s ease",
                   }}
-                />
-              </div>
+                >
+                  <label
+                    style={{
+                      fontSize: "14px",
+                      color: "var(--text-gray)",
+                      fontWeight: "500",
+                    }}
+                  >
+                    Fakultet / Predmet
+                  </label>
+                  <input
+                    name="predmet"
+                    type="text"
+                    placeholder="npr. ETF, Analiza 2"
+                    style={{
+                      width: "100%",
+                      background: "rgba(255, 255, 255, 0.05)",
+                      border: "1px solid rgba(255, 255, 255, 0.1)",
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      color: "white",
+                      fontSize: "15px",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+              </>
             )}
 
             <div
@@ -792,24 +925,47 @@ Sati rada dnevno: ${satiDnevno}h
             <div
               style={{ display: "flex", flexDirection: "column", gap: "8px" }}
             >
-              <label
+              <div
                 style={{
-                  fontSize: "14px",
-                  color: "var(--text-gray)",
-                  fontWeight: "500",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "8px",
+                  flexWrap: "wrap",
                 }}
               >
-                Slika (Opciono)
-              </label>
+                <label
+                  style={{
+                    fontSize: "14px",
+                    color: "var(--text-gray)",
+                    fontWeight: "500",
+                  }}
+                >
+                  {podrzavaViseSlika ? "Slike (Opciono, više slika)" : "Slika (Opciono)"}
+                </label>
+                {podrzavaViseSlika && (
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "var(--primary-orange)",
+                      fontWeight: "600",
+                    }}
+                  >
+                    {slike.length} / {MAX_SLIKA_PO_OGLASU} odabrano
+                  </span>
+                )}
+              </div>
+
               <div
                 onClick={() => fileInputRef.current?.click()}
                 style={{
                   border: "2px dashed var(--glass-border)",
                   borderRadius: "16px",
-                  padding: "30px",
+                  padding: "26px",
                   textAlign: "center",
                   cursor: "pointer",
                   background: "rgba(255, 255, 255, 0.02)",
+                  transition: "border-color 0.2s ease, background 0.2s ease",
                 }}
               >
                 <i
@@ -820,17 +976,112 @@ Sati rada dnevno: ${satiDnevno}h
                     marginBottom: "10px",
                   }}
                 ></i>
-                <p style={{ color: "white" }}>
-                  {slika ? slika.name : "Klikni da dodaš sliku"}
+                <p style={{ color: "white", marginBottom: "4px" }}>
+                  {slike.length > 0
+                    ? podrzavaViseSlika
+                      ? "Klikni da dodaš još slika"
+                      : slike[0].file.name
+                    : podrzavaViseSlika
+                      ? "Klikni da dodaš jednu ili više slika"
+                      : "Klikni da dodaš sliku"}
                 </p>
+                <span style={{ color: "var(--text-gray)", fontSize: "12px" }}>
+                  {podrzavaViseSlika
+                    ? `Prva slika je naslovna • JPG, PNG, WEBP • max 5 MB po slici`
+                    : "JPG, PNG, WEBP • max 5 MB"}
+                </span>
                 <input
                   type="file"
                   accept="image/*"
+                  multiple={podrzavaViseSlika}
                   style={{ display: "none" }}
                   ref={fileInputRef}
-                  onChange={(e) => handleOdabirSlike(e.target.files?.[0])}
+                  onChange={(e) => handleDodajSlike(e.target.files)}
                 />
               </div>
+
+              {slike.length > 0 && (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))",
+                    gap: "12px",
+                    marginTop: "6px",
+                  }}
+                >
+                  {slike.map((stavka, index) => (
+                    <div
+                      key={stavka.id}
+                      style={{
+                        position: "relative",
+                        borderRadius: "12px",
+                        overflow: "hidden",
+                        aspectRatio: "1 / 1",
+                        border:
+                          index === 0
+                            ? "2px solid var(--primary-orange)"
+                            : "1px solid var(--glass-border)",
+                        background: "rgba(255, 255, 255, 0.04)",
+                      }}
+                    >
+                      <img
+                        src={stavka.previewUrl}
+                        alt={`Odabrana slika ${index + 1}`}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                      {index === 0 && (
+                        <span
+                          style={{
+                            position: "absolute",
+                            bottom: "6px",
+                            left: "6px",
+                            background: "var(--primary-orange)",
+                            color: "white",
+                            fontSize: "10px",
+                            fontWeight: "700",
+                            padding: "2px 7px",
+                            borderRadius: "999px",
+                          }}
+                        >
+                          Naslovna
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleUkloniSliku(stavka.id);
+                        }}
+                        aria-label={`Ukloni sliku ${index + 1}`}
+                        title="Ukloni sliku"
+                        style={{
+                          position: "absolute",
+                          top: "6px",
+                          right: "6px",
+                          width: "24px",
+                          height: "24px",
+                          borderRadius: "999px",
+                          border: "1px solid rgba(255,255,255,0.2)",
+                          background: "rgba(18, 20, 34, 0.85)",
+                          color: "white",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                        }}
+                      >
+                        <i className="fa-solid fa-xmark"></i>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button

@@ -13,6 +13,7 @@ import {
   type Notifikacija,
 } from "../lib/notifikacije";
 import EmptyState from "./components/EmptyState";
+import Toast from "./components/Toast";
 
 type UserRole = "student" | "firma" | "admin";
 
@@ -53,6 +54,10 @@ export default function Header() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fakulteti, setFakulteti] = useState<any[]>([]);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error" | "info";
+  } | null>(null);
 
   // --- STANJA ZA NOTIFIKACIJE ---
   const [notifOpen, setNotifOpen] = useState(false);
@@ -286,11 +291,20 @@ export default function Header() {
       email,
       password,
     });
-    if (error) alert("Greška: " + error.message);
-    else {
-      alert("Uspješno ste prijavljeni!");
+    if (error) {
+      setToast({
+        message: "Greška: " + error.message,
+        type: "error",
+      });
+    } else {
+      setToast({
+        message: "Uspješno ste prijavljeni!",
+        type: "success",
+      });
       closeAuthModal(false);
-      window.location.reload();
+      setTimeout(() => {
+        window.location.reload();
+      }, 900);
     }
   };
 
@@ -343,11 +357,16 @@ export default function Header() {
     });
 
     if (error) {
-      alert("Greška: " + error.message);
+      setToast({
+        message: "Greška: " + error.message,
+        type: "error",
+      });
     } else {
-      alert(
-        "Nalog uspješno napravljen! Provjerite email i kliknite na link za potvrdu, a zatim se prijavite.",
-      );
+      setToast({
+        message:
+          "Nalog uspješno napravljen! Provjerite email i kliknite na link za potvrdu, a zatim se prijavite.",
+        type: "success",
+      });
       setAuthTab("login");
     }
   };
@@ -691,6 +710,14 @@ export default function Header() {
           }
         }
       `}</style>
+
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
 
       <nav
         className="top-nav"

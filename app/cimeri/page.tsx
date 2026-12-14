@@ -5,9 +5,67 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase";
-import { kreirajCimerChatSobu } from "../../lib/chat";
+import {
+  kreirajCimerChatSobu,
+  dohvatiUzajamneCimerSpojeve,
+  type CimerSpoj,
+} from "../../lib/chat";
 import Header, { openAuthModal } from "../Header";
 import EmptyState from "../components/EmptyState";
+import Toast from "../components/Toast";
+
+const isoToDmy = (iso?: string | null) => {
+  if (!iso) return "";
+  const clean = iso.slice(0, 10);
+  const parts = clean.split("-");
+  if (parts.length !== 3) return "";
+  const [yyyy, mm, dd] = parts;
+  if (!yyyy || !mm || !dd) return "";
+  return `${dd.padStart(2, "0")}/${mm.padStart(2, "0")}/${yyyy}`;
+};
+
+const dmyToIso = (dmy: string): { iso: string | null; valid: boolean } => {
+  const trimmed = dmy.trim();
+  if (!trimmed) return { iso: null, valid: true };
+
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (!match) return { iso: null, valid: false };
+
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    year < 1900 ||
+    year > 2100
+  ) {
+    return { iso: null, valid: false };
+  }
+
+  const checkDate = new Date(Date.UTC(year, month - 1, day));
+  const isRealDate =
+    checkDate.getUTCFullYear() === year &&
+    checkDate.getUTCMonth() === month - 1 &&
+    checkDate.getUTCDate() === day;
+
+  if (!isRealDate) return { iso: null, valid: false };
+
+  return {
+    iso: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    valid: true,
+  };
+};
+
+const formatDmyTyping = (raw: string) => {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+};
 
 export default function CimeriPage() {
   const router = useRouter();
@@ -15,6 +73,8 @@ export default function CimeriPage() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [cards, setCards] = useState<any[]>([]);
+  const [spojevi, setSpojevi] = useState<CimerSpoj[]>([]);
+  const [showMatchesSection, setShowMatchesSection] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,8 +84,12 @@ export default function CimeriPage() {
   const [mySlikaUrl, setMySlikaUrl] = useState<string | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [deletingProfile, setDeletingProfile] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error" | "info";
+  } | null>(null);
 
-  // Match obavještenje i automatsko preusmjeravanje na chat
+  // Match obavještenje i pokretanje prijateljstva / chata
   const [matchedUser, setMatchedUser] = useState<{
     korisnikId: number;
     sobaId: number | null;
@@ -33,7 +97,8 @@ export default function CimeriPage() {
     slika: string;
     grad: string;
   } | null>(null);
-  const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [startingFriendship, setStartingFriendship] = useState(false);
+  const [openingMatchId, setOpeningMatchId] = useState<number | null>(null);
 
   // Osnovna polja
   const [budzet, setBudzet] = useState("");
@@ -46,6 +111,8 @@ export default function CimeriPage() {
   const [pol, setPol] = useState("svejedno");
   const [traziCimera, setTraziCimera] = useState("svejedno");
   const [datumUseljenja, setDatumUseljenja] = useState("");
+  const [datumUseljenjaInput, setDatumUseljenjaInput] = useState("");
+  const datePickerRef = useRef<HTMLInputElement>(null);
   const [lokacija, setLokacija] = useState("");
   const [mirITisina, setMirITisina] = useState(false);
   const [zabave, setZabave] = useState(false);
@@ -75,28 +142,68 @@ export default function CimeriPage() {
 
   const supabase = createClient();
 
-  const clearChatTimer = useCallback(() => {
-    if (chatTimerRef.current) {
-      clearTimeout(chatTimerRef.current);
-      chatTimerRef.current = null;
-    }
+  const osveziSpojeve = useCallback(async (trenutniKorisnikId: number) => {
+    const lista = await dohvatiUzajamneCimerSpojeve(trenutniKorisnikId);
+    setSpojevi(lista);
   }, []);
 
-  useEffect(() => {
-    return () => clearChatTimer();
-  }, [clearChatTimer]);
+  const otvoriChatSaKorisnikom = useCallback(
+    async (targetUserId: number, postojeciSobaId?: number | null) => {
+      let targetSobaId = postojeciSobaId ?? null;
 
-  const openMatchChat = useCallback(
-    (targetUserId: number, sobaId?: number | null) => {
-      clearChatTimer();
-      setMatchedUser(null);
-      if (sobaId) {
-        router.push(`/poruke?soba=${sobaId}`);
+      if (!targetSobaId) {
+        const { sobaId, error } = await kreirajCimerChatSobu(targetUserId);
+        if (error) {
+          console.error("Greška pri kreiranju chat sobe:", error);
+          setToast({
+            message: "Nije uspjelo otvaranje chata: " + error,
+            type: "error",
+          });
+          return null;
+        }
+        targetSobaId = sobaId ?? null;
+      }
+
+      if (targetSobaId) {
+        router.push(`/poruke?soba=${targetSobaId}`);
       } else {
         router.push(`/poruke?userId=${targetUserId}`);
       }
+      return targetSobaId;
     },
-    [clearChatTimer, router],
+    [router],
+  );
+
+  const handleStartFriendship = useCallback(async () => {
+    if (!matchedUser || startingFriendship) return;
+    setStartingFriendship(true);
+
+    const targetUserId = matchedUser.korisnikId;
+    const targetSobaId = matchedUser.sobaId;
+
+    await otvoriChatSaKorisnikom(targetUserId, targetSobaId);
+    setMatchedUser(null);
+    setStartingFriendship(false);
+  }, [matchedUser, otvoriChatSaKorisnikom, startingFriendship]);
+
+  const handleOpenSavedMatchChat = useCallback(
+    async (spoj: CimerSpoj) => {
+      if (openingMatchId === spoj.korisnikId) return;
+      setOpeningMatchId(spoj.korisnikId);
+      const sobaId = await otvoriChatSaKorisnikom(
+        spoj.korisnikId,
+        spoj.sobaId,
+      );
+      if (sobaId && spoj.sobaId !== sobaId) {
+        setSpojevi((prev) =>
+          prev.map((item) =>
+            item.korisnikId === spoj.korisnikId ? { ...item, sobaId } : item,
+          ),
+        );
+      }
+      setOpeningMatchId(null);
+    },
+    [openingMatchId, otvoriChatSaKorisnikom],
   );
 
   const resetFilters = () => {
@@ -131,6 +238,7 @@ export default function CimeriPage() {
       setUserId(null);
       setMyProfile(null);
       setCards([]);
+      setSpojevi([]);
       setLoading(false);
       return;
     }
@@ -153,11 +261,14 @@ export default function CimeriPage() {
 
     if (firmaStatus) {
       setCards([]);
+      setSpojevi([]);
       setLoading(false);
       return;
     }
 
     if (korisnik) {
+      await osveziSpojeve(korisnik.id);
+
       const { data: profil } = await supabase
         .from("matchmaking_prefili")
         .select("*")
@@ -173,6 +284,7 @@ export default function CimeriPage() {
         setPol(profil.pol || "svejedno");
         setTraziCimera(profil.trazi_cimera || "svejedno");
         setDatumUseljenja(profil.datum_useljenja || "");
+        setDatumUseljenjaInput(isoToDmy(profil.datum_useljenja));
         setLokacija(profil.lokacija || "");
         setMirITisina(profil.mir_i_tisina || false);
         setZabave(profil.zabave || false);
@@ -291,6 +403,7 @@ export default function CimeriPage() {
     setLoading(false);
   }, [
     supabase,
+    osveziSpojeve,
     filterBudzet,
     filterLokacija,
     filterPusac,
@@ -339,7 +452,10 @@ export default function CimeriPage() {
     }
 
     if (isFirma) {
-      alert("Nalozi tipa Firma ne mogu uređivati profil za cimere.");
+      setToast({
+        message: "Nalozi tipa Firma ne mogu uređivati profil za cimere.",
+        type: "error",
+      });
       return;
     }
 
@@ -353,7 +469,10 @@ export default function CimeriPage() {
       .upload(fileName, file, { upsert: true });
 
     if (uploadError) {
-      alert("Greška pri uploadu slike: " + uploadError.message);
+      setToast({
+        message: "Greška pri uploadu slike: " + uploadError.message,
+        type: "error",
+      });
       setUploadingSlika(false);
       return;
     }
@@ -368,10 +487,16 @@ export default function CimeriPage() {
       .eq("id", userId);
 
     if (updateError) {
-      alert("Greška pri ažuriranju profila: " + updateError.message);
+      setToast({
+        message: "Greška pri ažuriranju profila: " + updateError.message,
+        type: "error",
+      });
     } else {
       setMySlikaUrl(publicUrl);
-      alert("Profilna slika uspješno ažurirana!");
+      setToast({
+        message: "Profilna slika uspješno ažurirana!",
+        type: "success",
+      });
     }
     setUploadingSlika(false);
   };
@@ -387,10 +512,22 @@ export default function CimeriPage() {
       return;
     }
     if (isFirma) {
-      return alert(
-        "Nalozi tipa Firma ne mogu koristiti matchmaking za cimere.",
-      );
+      setToast({
+        message: "Nalozi tipa Firma ne mogu koristiti matchmaking za cimere.",
+        type: "error",
+      });
+      return;
     }
+
+    const parsedDatum = dmyToIso(datumUseljenjaInput);
+    if (!parsedDatum.valid) {
+      setToast({
+        message: "Unesi ispravan datum useljenja u formatu dd/mm/yyyy.",
+        type: "error",
+      });
+      return;
+    }
+
     setSaving(true);
 
     const payload = {
@@ -401,7 +538,7 @@ export default function CimeriPage() {
       pusac: pusac,
       pol: pol,
       trazi_cimera: traziCimera,
-      datum_useljenja: datumUseljenja || null,
+      datum_useljenja: parsedDatum.iso,
       lokacija: lokacija,
       mir_i_tisina: mirITisina,
       zabave: zabave,
@@ -415,11 +552,18 @@ export default function CimeriPage() {
       .single();
 
     if (error) {
-      alert("Greška: " + error.message);
+      setToast({
+        message: "Greška: " + error.message,
+        type: "error",
+      });
     } else {
       setMyProfile(savedData || payload);
+      setDatumUseljenja(parsedDatum.iso || "");
       setIsEditingProfile(false);
-      alert("Profil za cimere uspješno sačuvan!");
+      setToast({
+        message: "Profil za cimere uspješno sačuvan!",
+        type: "success",
+      });
       await loadCimeriData();
     }
     setSaving(false);
@@ -439,7 +583,10 @@ export default function CimeriPage() {
       .eq("korisnik_id", userId);
 
     if (error) {
-      alert("Greška pri brisanju profila: " + error.message);
+      setToast({
+        message: "Greška pri brisanju profila: " + error.message,
+        type: "error",
+      });
     } else {
       setMyProfile(null);
       setIsEditingProfile(false);
@@ -450,11 +597,15 @@ export default function CimeriPage() {
       setPol("svejedno");
       setTraziCimera("svejedno");
       setDatumUseljenja("");
+      setDatumUseljenjaInput("");
       setLokacija("");
       setMirITisina(false);
       setZabave(false);
       setLjubimci(false);
-      alert("Profil za cimera je obrisan.");
+      setToast({
+        message: "Profil za cimera je obrisan.",
+        type: "success",
+      });
     }
     setDeletingProfile(false);
   };
@@ -515,6 +666,8 @@ export default function CimeriPage() {
             );
           }
 
+          await osveziSpojeve(userId);
+
           setMatchedUser({
             korisnikId: trenutnaKartica.korisnikId,
             sobaId: sobaId ?? null,
@@ -522,11 +675,6 @@ export default function CimeriPage() {
             slika: trenutnaKartica.slika,
             grad: trenutnaKartica.grad,
           });
-
-          clearChatTimer();
-          chatTimerRef.current = setTimeout(() => {
-            openMatchChat(trenutnaKartica.korisnikId, sobaId);
-          }, 2000);
         }
       }
     }
@@ -604,6 +752,72 @@ export default function CimeriPage() {
           pointer-events: none;
           user-select: none;
         }
+
+        @keyframes matchCardPop {
+          0% {
+            opacity: 0;
+            transform: scale(0.84) translateY(18px);
+          }
+          70% {
+            opacity: 1;
+            transform: scale(1.03) translateY(-2px);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+          }
+        }
+
+        @keyframes heartBeatPulse {
+          0%,
+          100% {
+            transform: scale(1);
+            box-shadow: 0 0 0 0 rgba(255, 87, 34, 0.55);
+          }
+          50% {
+            transform: scale(1.14);
+            box-shadow: 0 0 28px 6px rgba(255, 87, 34, 0.35);
+          }
+        }
+
+        @keyframes sparkFloat {
+          0%,
+          100% {
+            transform: translateY(0) scale(1);
+            opacity: 0.85;
+          }
+          50% {
+            transform: translateY(-6px) scale(1.2);
+            opacity: 1;
+          }
+        }
+
+        .match-modal-card {
+          animation: matchCardPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .match-heart-badge {
+          animation: heartBeatPulse 1.45s ease-in-out infinite;
+        }
+
+        .match-spark-icon {
+          animation: sparkFloat 1.6s ease-in-out infinite;
+        }
+
+        .btn-friendship-cta {
+          background: linear-gradient(135deg, #ff5722 0%, #ff8a50 100%);
+          box-shadow: 0 10px 26px rgba(255, 87, 34, 0.38);
+          transition:
+            transform 0.16s ease,
+            box-shadow 0.16s ease,
+            filter 0.16s ease;
+        }
+
+        .btn-friendship-cta:hover:not(:disabled) {
+          transform: translateY(-1px) scale(1.015);
+          box-shadow: 0 14px 32px rgba(255, 87, 34, 0.5);
+          filter: brightness(1.04);
+        }
       `}</style>
 
       <div className="background-shapes">
@@ -611,6 +825,14 @@ export default function CimeriPage() {
         <div className="shape shape-2"></div>
         <div className="shape shape-3"></div>
       </div>
+
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
 
       <Header />
 
@@ -715,6 +937,34 @@ export default function CimeriPage() {
                 {showFilters ? "Sakrij filtere" : "Prikaži filtere"}
               </button>
 
+              {userId && (
+                <button
+                  type="button"
+                  disabled={jeZakljucano}
+                  onClick={() => setShowMatchesSection((prev) => !prev)}
+                  style={{
+                    background: showMatchesSection
+                      ? "rgba(255, 87, 34, 0.18)"
+                      : "var(--glass-bg)",
+                    border: showMatchesSection
+                      ? "1px solid var(--primary-orange)"
+                      : "1px solid var(--glass-border)",
+                    color: "white",
+                    padding: "10px 18px",
+                    borderRadius: "12px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontSize: "14px",
+                    fontWeight: "600",
+                  }}
+                >
+                  <i className="fa-solid fa-heart"></i>
+                  <span>Moji spojevi ({spojevi.length})</span>
+                </button>
+              )}
+
               {userId && myProfile && (
                 <>
                   <button
@@ -770,6 +1020,189 @@ export default function CimeriPage() {
                 </>
               )}
             </div>
+
+            {showMatchesSection && userId && (
+              <div
+                style={{
+                  maxWidth: "620px",
+                  margin: "0 auto 26px auto",
+                  background: "var(--glass-bg)",
+                  backdropFilter: "var(--glass-blur)",
+                  WebkitBackdropFilter: "var(--glass-blur)",
+                  border: "1px solid rgba(255, 87, 34, 0.35)",
+                  borderRadius: "20px",
+                  padding: "20px",
+                  color: "white",
+                  boxShadow: "0 16px 40px rgba(0, 0, 0, 0.25)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "14px",
+                    borderBottom: "1px solid rgba(255,255,255,0.08)",
+                    paddingBottom: "10px",
+                  }}
+                >
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: "16px" }}>
+                      Sačuvani spojevi
+                    </h4>
+                    <p
+                      style={{
+                        margin: "3px 0 0 0",
+                        fontSize: "12px",
+                        color: "var(--text-gray)",
+                      }}
+                    >
+                      Svi korisnici s kojima imaš uzajamni lajk ostaju ovdje i u
+                      porukama.
+                    </p>
+                  </div>
+                  <Link
+                    href="/poruke"
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      color: "#ffb088",
+                      textDecoration: "none",
+                      padding: "6px 10px",
+                      borderRadius: "8px",
+                      background: "rgba(255, 87, 34, 0.14)",
+                      border: "1px solid rgba(255, 87, 34, 0.3)",
+                    }}
+                  >
+                    Svi razgovori
+                  </Link>
+                </div>
+
+                {spojevi.length === 0 ? (
+                  <p
+                    style={{
+                      color: "var(--text-gray)",
+                      fontSize: "13px",
+                      margin: 0,
+                      textAlign: "center",
+                      padding: "10px 0",
+                    }}
+                  >
+                    Još nemaš uzajamnih spojeva. Kad klikneš srce na profilu
+                    koji je i tebe lajkovao, pojaviće se ovdje.
+                  </p>
+                ) : (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "10px",
+                    }}
+                  >
+                    {spojevi.map((spoj) => {
+                      const isOpening = openingMatchId === spoj.korisnikId;
+                      return (
+                        <div
+                          key={spoj.korisnikId}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "12px",
+                            padding: "10px 12px",
+                            borderRadius: "14px",
+                            background: "rgba(255, 255, 255, 0.04)",
+                            border: "1px solid rgba(255, 255, 255, 0.08)",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "12px",
+                              minWidth: 0,
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: "46px",
+                                height: "46px",
+                                borderRadius: "50%",
+                                overflow: "hidden",
+                                position: "relative",
+                                border: "2px solid var(--primary-orange)",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <Image
+                                src={spoj.slika}
+                                alt={spoj.ime}
+                                fill
+                                style={{ objectFit: "cover" }}
+                                sizes="46px"
+                              />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontWeight: 700,
+                                  fontSize: "14px",
+                                  whiteSpace: "nowrap",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                }}
+                              >
+                                {spoj.ime}
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: "12px",
+                                  color: "var(--text-gray)",
+                                }}
+                              >
+                                <i className="fa-solid fa-location-dot"></i>{" "}
+                                {spoj.grad}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isOpening || jeZakljucano}
+                            onClick={() => handleOpenSavedMatchChat(spoj)}
+                            style={{
+                              padding: "8px 14px",
+                              borderRadius: "10px",
+                              border: "none",
+                              background: "var(--primary-orange)",
+                              color: "white",
+                              fontWeight: 600,
+                              fontSize: "12.5px",
+                              cursor: isOpening ? "not-allowed" : "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              flexShrink: 0,
+                            }}
+                          >
+                            <i
+                              className={`fa-solid ${
+                                isOpening
+                                  ? "fa-spinner fa-spin"
+                                  : "fa-comments"
+                              }`}
+                            ></i>
+                            <span>
+                              {isOpening ? "Otvaram..." : "Poruka"}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             {showFilters && (
               <div
@@ -1370,6 +1803,7 @@ export default function CimeriPage() {
                   </div>
                   <div>
                     <label
+                      htmlFor="datum-useljenja-dmy"
                       style={{
                         color: "var(--text-gray)",
                         display: "block",
@@ -1378,20 +1812,82 @@ export default function CimeriPage() {
                     >
                       Datum useljenja
                     </label>
-                    <input
-                      type="date"
-                      value={datumUseljenja}
-                      disabled={jeZakljucano}
-                      onChange={(e) => setDatumUseljenja(e.target.value)}
+                    <div
                       style={{
-                        width: "100%",
-                        padding: "10px",
-                        borderRadius: "8px",
-                        border: "1px solid #444",
-                        background: "#222",
-                        color: "white",
+                        position: "relative",
+                        display: "flex",
+                        alignItems: "center",
                       }}
-                    />
+                    >
+                      <input
+                        id="datum-useljenja-dmy"
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="dd/mm/yyyy"
+                        maxLength={10}
+                        value={datumUseljenjaInput}
+                        disabled={jeZakljucano}
+                        onChange={(e) => {
+                          const formatted = formatDmyTyping(e.target.value);
+                          setDatumUseljenjaInput(formatted);
+                          const parsed = dmyToIso(formatted);
+                          setDatumUseljenja(parsed.valid ? parsed.iso || "" : "");
+                        }}
+                        style={{
+                          width: "100%",
+                          padding: "10px 40px 10px 10px",
+                          borderRadius: "8px",
+                          border: "1px solid #444",
+                          background: "#222",
+                          color: "white",
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={jeZakljucano}
+                        onClick={() => {
+                          const picker = datePickerRef.current;
+                          if (!picker) return;
+                          if (typeof picker.showPicker === "function") {
+                            picker.showPicker();
+                          } else {
+                            picker.click();
+                          }
+                        }}
+                        title="Izaberi datum"
+                        aria-label="Izaberi datum useljenja"
+                        style={{
+                          position: "absolute",
+                          right: "8px",
+                          background: "transparent",
+                          border: "none",
+                          color: "var(--text-gray)",
+                          cursor: "pointer",
+                          padding: "4px 6px",
+                        }}
+                      >
+                        <i className="fa-regular fa-calendar"></i>
+                      </button>
+                      <input
+                        ref={datePickerRef}
+                        type="date"
+                        tabIndex={-1}
+                        value={datumUseljenja}
+                        disabled={jeZakljucano}
+                        onChange={(e) => {
+                          const isoVal = e.target.value;
+                          setDatumUseljenja(isoVal);
+                          setDatumUseljenjaInput(isoToDmy(isoVal));
+                        }}
+                        style={{
+                          position: "absolute",
+                          opacity: 0,
+                          pointerEvents: "none",
+                          width: 0,
+                          height: 0,
+                        }}
+                      />
+                    </div>
                   </div>
                   <div>
                     <label
@@ -1721,7 +2217,7 @@ export default function CimeriPage() {
               position: "fixed",
               inset: 0,
               zIndex: 1000,
-              background: "rgba(10, 10, 22, 0.82)",
+              background: "rgba(10, 10, 22, 0.84)",
               backdropFilter: "blur(14px)",
               WebkitBackdropFilter: "blur(14px)",
               display: "flex",
@@ -1731,30 +2227,32 @@ export default function CimeriPage() {
             }}
           >
             <div
+              className="match-modal-card"
               style={{
                 width: "100%",
-                maxWidth: "420px",
+                maxWidth: "430px",
                 background: "var(--glass-bg)",
-                border: "1px solid rgba(255, 87, 34, 0.45)",
-                borderRadius: "24px",
-                padding: "30px 24px",
+                border: "1px solid rgba(255, 87, 34, 0.5)",
+                borderRadius: "26px",
+                padding: "32px 24px",
                 textAlign: "center",
                 color: "white",
-                boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
+                boxShadow: "0 24px 60px rgba(0, 0, 0, 0.58)",
               }}
             >
               <div
+                className="match-heart-badge"
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  width: "52px",
-                  height: "52px",
+                  width: "56px",
+                  height: "56px",
                   borderRadius: "50%",
-                  background: "rgba(255, 87, 34, 0.18)",
-                  border: "1px solid var(--primary-orange)",
+                  background: "rgba(255, 87, 34, 0.2)",
+                  border: "1.5px solid var(--primary-orange)",
                   color: "var(--primary-orange)",
-                  fontSize: "22px",
+                  fontSize: "24px",
                   marginBottom: "16px",
                 }}
               >
@@ -1763,7 +2261,7 @@ export default function CimeriPage() {
 
               <h3
                 style={{
-                  fontSize: "24px",
+                  fontSize: "25px",
                   margin: "0 0 8px 0",
                   fontWeight: 700,
                 }}
@@ -1775,11 +2273,13 @@ export default function CimeriPage() {
                   color: "var(--text-gray)",
                   fontSize: "14px",
                   margin: "0 0 22px 0",
+                  lineHeight: 1.5,
                 }}
               >
-                Ti i{" "}
+                Obostrani lajk sa{" "}
                 <strong style={{ color: "white" }}>{matchedUser.ime}</strong>{" "}
-                ste se spojili! Otvaram chat...
+                ({matchedUser.grad})! Spoj je sačuvan u tvojim spojevima i
+                porukama.
               </p>
 
               <div
@@ -1788,18 +2288,19 @@ export default function CimeriPage() {
                   justifyContent: "center",
                   alignItems: "center",
                   gap: "14px",
-                  marginBottom: "22px",
+                  marginBottom: "24px",
                 }}
               >
                 <div
                   style={{
-                    width: "76px",
-                    height: "76px",
+                    width: "80px",
+                    height: "80px",
                     borderRadius: "50%",
                     overflow: "hidden",
-                    border: "2px solid var(--primary-orange)",
+                    border: "2.5px solid var(--primary-orange)",
                     position: "relative",
                     background: "rgba(255,255,255,0.08)",
+                    boxShadow: "0 8px 20px rgba(255, 87, 34, 0.25)",
                   }}
                 >
                   <Image
@@ -1810,23 +2311,24 @@ export default function CimeriPage() {
                     alt="Tvoj profil"
                     fill
                     style={{ objectFit: "cover" }}
-                    sizes="76px"
+                    sizes="80px"
                   />
                 </div>
 
                 <i
-                  className="fa-solid fa-bolt"
-                  style={{ color: "var(--primary-orange)", fontSize: "18px" }}
+                  className="fa-solid fa-sparkles match-spark-icon"
+                  style={{ color: "#ffb088", fontSize: "20px" }}
                 ></i>
 
                 <div
                   style={{
-                    width: "76px",
-                    height: "76px",
+                    width: "80px",
+                    height: "80px",
                     borderRadius: "50%",
                     overflow: "hidden",
-                    border: "2px solid var(--primary-orange)",
+                    border: "2.5px solid var(--primary-orange)",
                     position: "relative",
+                    boxShadow: "0 8px 20px rgba(255, 87, 34, 0.25)",
                   }}
                 >
                   <Image
@@ -1834,68 +2336,65 @@ export default function CimeriPage() {
                     alt={matchedUser.ime}
                     fill
                     style={{ objectFit: "cover" }}
-                    sizes="76px"
+                    sizes="80px"
                   />
                 </div>
               </div>
 
-              <div
+              <button
+                type="button"
+                disabled={startingFriendship}
+                onClick={handleStartFriendship}
+                className="btn-friendship-cta"
                 style={{
-                  display: "flex",
+                  width: "100%",
+                  padding: "13px 18px",
+                  borderRadius: "14px",
+                  border: "none",
+                  color: "white",
+                  fontWeight: 700,
+                  fontSize: "14.5px",
+                  cursor: startingFriendship ? "not-allowed" : "pointer",
+                  display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: "8px",
-                  color: "var(--primary-orange)",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  marginBottom: "20px",
+                  gap: "9px",
+                  marginBottom: "10px",
                 }}
               >
-                <i className="fa-solid fa-spinner fa-spin"></i>
-                <span>Spojili ste se — otvaram chat...</span>
-              </div>
+                <i
+                  className={`fa-solid ${
+                    startingFriendship ? "fa-spinner fa-spin" : "fa-user-plus"
+                  }`}
+                ></i>
+                <span>
+                  {startingFriendship
+                    ? "Otvaram razgovor..."
+                    : "Započni prijateljstvo"}
+                </span>
+              </button>
 
-              <div style={{ display: "flex", gap: "10px" }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearChatTimer();
-                    setMatchedUser(null);
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: "11px 14px",
-                    borderRadius: "12px",
-                    border: "1px solid var(--glass-border)",
-                    background: "transparent",
-                    color: "var(--text-gray)",
-                    fontWeight: 600,
-                    fontSize: "13px",
-                    cursor: "pointer",
-                  }}
-                >
-                  Nastavi dalje
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    openMatchChat(matchedUser.korisnikId, matchedUser.sobaId)
-                  }
-                  style={{
-                    flex: 1.3,
-                    padding: "11px 14px",
-                    borderRadius: "12px",
-                    border: "none",
-                    background: "var(--primary-orange)",
-                    color: "white",
-                    fontWeight: 600,
-                    fontSize: "13px",
-                    cursor: "pointer",
-                  }}
-                >
-                  Otvori chat odmah
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={startingFriendship}
+                onClick={() => {
+                  setMatchedUser(null);
+                  setShowMatchesSection(true);
+                }}
+                style={{
+                  width: "100%",
+                  padding: "11px 14px",
+                  borderRadius: "12px",
+                  border: "1px solid var(--glass-border)",
+                  background: "transparent",
+                  color: "var(--text-gray)",
+                  fontWeight: 600,
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                Nastavi dalje
+              </button>
             </div>
           </div>
         )}
