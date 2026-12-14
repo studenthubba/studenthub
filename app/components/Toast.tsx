@@ -23,10 +23,13 @@ export default function Toast({
 
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         position: "fixed",
-        top: "20px",
-        right: "20px",
+        bottom: "24px",
+        left: "50%",
+        transform: "translateX(-50%)",
         background: "rgba(20, 20, 40, 0.95)",
         border: `1px solid ${boja}`,
         borderLeft: `4px solid ${boja}`,
@@ -34,13 +37,14 @@ export default function Toast({
         padding: "12px 20px",
         color: "white",
         boxShadow: "0 10px 30px rgba(0,0,0,0.5)",
-        zIndex: 9999,
+        zIndex: 2147483647,
         display: "flex",
         alignItems: "center",
         gap: "10px",
         fontSize: "14px",
         fontWeight: "500",
         minWidth: "250px",
+        maxWidth: "calc(100vw - 32px)",
       }}
     >
       <i
