@@ -65,10 +65,22 @@ export default function ForumPage() {
 
     const form = e.currentTarget;
     const naslov = (form.elements.namedItem("naslov") as HTMLInputElement)
-      .value;
+      .value.trim();
     const kategorijaNaziv = (
       form.elements.namedItem("kategorija") as HTMLSelectElement
     ).value;
+    const sadrzaj = (
+      form.elements.namedItem("sadrzaj") as HTMLTextAreaElement
+    ).value.trim();
+
+    if (!naslov || !sadrzaj) {
+      setToast({
+        message: "Unesi naslov i sadržaj teme.",
+        type: "error",
+      });
+      setSaving(false);
+      return;
+    }
 
     const {
       data: { user },
@@ -104,6 +116,7 @@ export default function ForumPage() {
 
     const { error } = await supabase.from("forum_teme").insert({
       naslov: naslov,
+      sadrzaj: sadrzaj,
       kategorija_id: kategorija?.id || null,
       autor_id: korisnik.id,
       prikaceno: false,
@@ -138,9 +151,10 @@ export default function ForumPage() {
 
   // Filtriranje tema
   const filtriraneTeme = teme.filter((tema) => {
-    const odgovaraPretrazi = tema.naslov
-      .toLowerCase()
-      .includes(pretraga.toLowerCase());
+    const upit = pretraga.toLowerCase();
+    const odgovaraPretrazi =
+      tema.naslov?.toLowerCase().includes(upit) ||
+      tema.sadrzaj?.toLowerCase().includes(upit);
     const kategorijaNaziv = tema.forum_kategorije?.naziv || "Općenito";
     const odgovaraFilteru =
       aktivniFilter === "Sve" || kategorijaNaziv === aktivniFilter;
@@ -289,7 +303,7 @@ export default function ForumPage() {
             ></i>
             <input
               type="text"
-              placeholder="Pretraži teme po naslovu..."
+              placeholder="Pretraži teme po naslovu ili sadržaju..."
               value={pretraga}
               onChange={(e) => setPretraga(e.target.value)}
               style={{
@@ -452,7 +466,7 @@ export default function ForumPage() {
                   >
                     <i className="fa-solid fa-comment-dots"></i>
                   </div>
-                  <div style={{ flex: 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
                         fontSize: "18px",
@@ -463,6 +477,21 @@ export default function ForumPage() {
                     >
                       {tema.naslov}
                     </div>
+                    {tema.sadrzaj && (
+                      <p
+                        style={{
+                          fontSize: "14px",
+                          color: "var(--text-gray)",
+                          margin: "0 0 8px 0",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {tema.sadrzaj}
+                      </p>
+                    )}
                     <div
                       style={{
                         fontSize: "13px",
@@ -558,6 +587,7 @@ export default function ForumPage() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
+            padding: "16px",
           }}
         >
           <div
@@ -566,7 +596,7 @@ export default function ForumPage() {
               border: "1px solid var(--glass-border)",
               borderRadius: "24px",
               padding: "30px",
-              width: "90%",
+              width: "100%",
               maxWidth: "500px",
               position: "relative",
               boxShadow: "0 20px 50px rgba(0, 0, 0, 0.6)",
@@ -617,6 +647,7 @@ export default function ForumPage() {
             >
               <div>
                 <label
+                  htmlFor="nova-tema-naslov"
                   style={{
                     display: "block",
                     fontSize: "13px",
@@ -627,6 +658,7 @@ export default function ForumPage() {
                   Naslov teme
                 </label>
                 <input
+                  id="nova-tema-naslov"
                   name="naslov"
                   type="text"
                   placeholder="npr. Gdje kupiti skripte za prvu godinu?"
@@ -642,8 +674,10 @@ export default function ForumPage() {
                   }}
                 />
               </div>
+
               <div>
                 <label
+                  htmlFor="nova-tema-kategorija"
                   style={{
                     display: "block",
                     fontSize: "13px",
@@ -654,6 +688,7 @@ export default function ForumPage() {
                   Kategorija
                 </label>
                 <select
+                  id="nova-tema-kategorija"
                   name="kategorija"
                   required
                   style={{
@@ -680,6 +715,38 @@ export default function ForumPage() {
                     ))}
                 </select>
               </div>
+
+              <div>
+                <label
+                  htmlFor="nova-tema-sadrzaj"
+                  style={{
+                    display: "block",
+                    fontSize: "13px",
+                    color: "var(--text-gray)",
+                    marginBottom: "5px",
+                  }}
+                >
+                  Sadržaj / opis teme
+                </label>
+                <textarea
+                  id="nova-tema-sadrzaj"
+                  name="sadrzaj"
+                  placeholder="Napiši detaljnije pitanje, iskustvo ili ono o čemu želiš diskutovati..."
+                  rows={4}
+                  required
+                  style={{
+                    width: "100%",
+                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    padding: "12px 15px",
+                    borderRadius: "10px",
+                    color: "white",
+                    outline: "none",
+                    resize: "vertical",
+                  }}
+                />
+              </div>
+
               <button
                 type="submit"
                 disabled={saving}

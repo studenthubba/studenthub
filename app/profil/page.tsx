@@ -71,6 +71,7 @@ export default function ProfilPage() {
   const [ime, setIme] = useState("");
   const [prezime, setPrezime] = useState("");
   const [email, setEmail] = useState("");
+  const [telefon, setTelefon] = useState("");
   const [fakultetId, setFakultetId] = useState("");
   const [grad, setGrad] = useState("");
   const [slikaUrl, setSlikaUrl] = useState("");
@@ -142,6 +143,7 @@ export default function ProfilPage() {
         setIme(data.ime || "");
         setPrezime(data.prezime || "");
         setEmail(data.email || "");
+        setTelefon(data.telefon || "");
         setFakultetId(data.fakultet_id?.toString() || "");
         setGrad(data.grad || "");
         setSlikaUrl(data.slika_url || "");
@@ -349,26 +351,44 @@ export default function ProfilPage() {
   };
 
   const handleSacuvaj = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profil) return;
-    setSaving(true);
-    const { error } = await supabase
-      .from("korisnici")
-      .update({
-        ime,
-        prezime,
-        email,
-        fakultet_id: fakultetId ? parseInt(fakultetId) : null,
-        grad,
-      })
-      .eq("id", profil.id);
-    if (error) alert("Greška pri čuvanju: " + error.message);
-    else {
-      alert("Podaci su uspješno sačuvani!");
-      window.location.reload();
-    }
-    setSaving(false);
-  };
+  e.preventDefault();
+  if (!profil) return;
+  setSaving(true);
+
+  const čistTelefon = telefon.trim() || null;
+
+  const { error } = await supabase
+    .from("korisnici")
+    .update({
+      ime: ime.trim(),
+      prezime: prezime.trim(),
+      telefon: čistTelefon,
+      fakultet_id: fakultetId ? parseInt(fakultetId, 10) : null,
+      grad: grad.trim(),
+    })
+    .eq("id", profil.id);
+
+  setSaving(false);
+
+  if (error) {
+    alert("Greška pri čuvanju: " + error.message);
+    return;
+  }
+
+  setProfil((prev: Record<string, unknown> | null) =>
+    prev
+      ? {
+          ...prev,
+          ime: ime.trim(),
+          prezime: prezime.trim(),
+          telefon: čistTelefon,
+          fakultet_id: fakultetId ? parseInt(fakultetId, 10) : null,
+          grad: grad.trim(),
+        }
+      : prev,
+  );
+  alert("Podaci su uspješno sačuvani!");
+};
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -1059,6 +1079,34 @@ export default function ProfilPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                style={{
+                  background: "rgba(255,255,255,0.05)",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  padding: "12px 15px",
+                  borderRadius: "10px",
+                  color: "white",
+                  fontSize: "14px",
+                  outline: "none",
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
+                marginBottom: "15px",
+              }}
+            >
+              <label style={{ fontSize: "13px", color: "#B0B0C0" }}>
+                Broj telefona
+              </label>
+              <input
+                type="tel"
+                value={telefon}
+                onChange={(e) => setTelefon(e.target.value)}
+                placeholder="Npr. +387 61 123 456"
                 style={{
                   background: "rgba(255,255,255,0.05)",
                   border: "1px solid rgba(255,255,255,0.1)",

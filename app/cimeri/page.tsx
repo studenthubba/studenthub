@@ -142,10 +142,32 @@ export default function CimeriPage() {
 
   const supabase = createClient();
 
-  const osveziSpojeve = useCallback(async (trenutniKorisnikId: number) => {
-    const lista = await dohvatiUzajamneCimerSpojeve(trenutniKorisnikId);
-    setSpojevi(lista);
-  }, []);
+  const osveziSpojeve = useCallback(
+    async (trenutniKorisnikId: number) => {
+      const lista = await dohvatiUzajamneCimerSpojeve(trenutniKorisnikId);
+      setSpojevi((prev) => {
+        const spojPoId = new Map<number, CimerSpoj>();
+        for (const item of lista) {
+          spojPoId.set(item.korisnikId, item);
+        }
+        for (const existing of prev) {
+          if (!spojPoId.has(existing.korisnikId)) {
+            spojPoId.set(existing.korisnikId, existing);
+          } else {
+            const dbItem = spojPoId.get(existing.korisnikId)!;
+            if (!dbItem.sobaId && existing.sobaId) {
+              spojPoId.set(existing.korisnikId, {
+                ...dbItem,
+                sobaId: existing.sobaId,
+              });
+            }
+          }
+        }
+        return Array.from(spojPoId.values());
+      });
+    },
+    [],
+  );
 
   const otvoriChatSaKorisnikom = useCallback(
     async (targetUserId: number, postojeciSobaId?: number | null) => {
@@ -654,18 +676,35 @@ export default function CimeriPage() {
           .eq("odluka", "lajk")
           .maybeSingle();
 
-        if (!matchError && uzajamniLajk) {
-          const { sobaId, error: sobaError } = await kreirajCimerChatSobu(
-            trenutnaKartica.korisnikId,
+        const { sobaId, error: sobaError } = await kreirajCimerChatSobu(
+          trenutnaKartica.korisnikId,
+        );
+
+        if (sobaError) {
+          console.error(
+            "Greška pri kreiranju chat sobe za match:",
+            sobaError,
           );
+        }
 
-          if (sobaError) {
-            console.error(
-              "Greška pri kreiranju chat sobe za match:",
-              sobaError,
+        const jeSpojeno = Boolean(!matchError && uzajamniLajk) || Boolean(sobaId);
+
+        if (jeSpojeno) {
+          const noviSpoj: CimerSpoj = {
+            korisnikId: trenutnaKartica.korisnikId,
+            ime: trenutnaKartica.ime,
+            grad: trenutnaKartica.grad,
+            slika: trenutnaKartica.slika,
+            sobaId: sobaId ?? null,
+          };
+
+          setSpojevi((prev) => {
+            const bezStarog = prev.filter(
+              (item) => item.korisnikId !== noviSpoj.korisnikId,
             );
-          }
-
+            return [noviSpoj, ...bezStarog];
+          });
+          setShowMatchesSection(true);
           await osveziSpojeve(userId);
 
           setMatchedUser({
@@ -753,14 +792,23 @@ export default function CimeriPage() {
           user-select: none;
         }
 
+        @keyframes matchBackdropFade {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
         @keyframes matchCardPop {
           0% {
             opacity: 0;
-            transform: scale(0.84) translateY(18px);
+            transform: scale(0.82) translateY(22px);
           }
-          70% {
+          68% {
             opacity: 1;
-            transform: scale(1.03) translateY(-2px);
+            transform: scale(1.035) translateY(-3px);
           }
           100% {
             opacity: 1;
@@ -772,11 +820,11 @@ export default function CimeriPage() {
           0%,
           100% {
             transform: scale(1);
-            box-shadow: 0 0 0 0 rgba(255, 87, 34, 0.55);
+            box-shadow: 0 0 0 0 rgba(255, 87, 34, 0.58);
           }
           50% {
-            transform: scale(1.14);
-            box-shadow: 0 0 28px 6px rgba(255, 87, 34, 0.35);
+            transform: scale(1.16);
+            box-shadow: 0 0 30px 8px rgba(255, 87, 34, 0.36);
           }
         }
 
@@ -787,13 +835,20 @@ export default function CimeriPage() {
             opacity: 0.85;
           }
           50% {
-            transform: translateY(-6px) scale(1.2);
+            transform: translateY(-7px) scale(1.22);
             opacity: 1;
           }
         }
 
+        .match-modal-overlay {
+          animation: matchBackdropFade 0.22s ease-out;
+        }
+
         .match-modal-card {
-          animation: matchCardPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+          background: rgba(20, 22, 43, 0.96);
+          border: 1px solid rgba(255, 87, 34, 0.55);
+          box-shadow: 0 26px 68px rgba(0, 0, 0, 0.68);
+          animation: matchCardPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .match-heart-badge {
@@ -856,7 +911,7 @@ export default function CimeriPage() {
             style={{
               maxWidth: "540px",
               margin: "30px auto",
-              background: "var(--glass-bg)",
+              background: "rgba(20, 22, 43, 0.9)",
               padding: "30px",
               borderRadius: "20px",
               border: "1px solid var(--glass-border)",
@@ -918,7 +973,7 @@ export default function CimeriPage() {
                 style={{
                   background: showFilters
                     ? "rgba(255, 87, 34, 0.18)"
-                    : "var(--glass-bg)",
+                    : "rgba(20, 22, 43, 0.85)",
                   border: showFilters
                     ? "1px solid var(--primary-orange)"
                     : "1px solid var(--glass-border)",
@@ -945,7 +1000,7 @@ export default function CimeriPage() {
                   style={{
                     background: showMatchesSection
                       ? "rgba(255, 87, 34, 0.18)"
-                      : "var(--glass-bg)",
+                      : "rgba(20, 22, 43, 0.85)",
                     border: showMatchesSection
                       ? "1px solid var(--primary-orange)"
                       : "1px solid var(--glass-border)",
@@ -974,7 +1029,7 @@ export default function CimeriPage() {
                     style={{
                       background: isEditingProfile
                         ? "rgba(255, 87, 34, 0.18)"
-                        : "var(--glass-bg)",
+                        : "rgba(20, 22, 43, 0.85)",
                       border: isEditingProfile
                         ? "1px solid var(--primary-orange)"
                         : "1px solid var(--glass-border)",
@@ -1026,14 +1081,14 @@ export default function CimeriPage() {
                 style={{
                   maxWidth: "620px",
                   margin: "0 auto 26px auto",
-                  background: "var(--glass-bg)",
+                  background: "rgba(20, 22, 43, 0.92)",
                   backdropFilter: "var(--glass-blur)",
                   WebkitBackdropFilter: "var(--glass-blur)",
-                  border: "1px solid rgba(255, 87, 34, 0.35)",
+                  border: "1px solid rgba(255, 87, 34, 0.42)",
                   borderRadius: "20px",
                   padding: "20px",
                   color: "white",
-                  boxShadow: "0 16px 40px rgba(0, 0, 0, 0.25)",
+                  boxShadow: "0 16px 40px rgba(0, 0, 0, 0.35)",
                 }}
               >
                 <div
@@ -1057,7 +1112,7 @@ export default function CimeriPage() {
                         color: "var(--text-gray)",
                       }}
                     >
-                      Svi korisnici s kojima imaš uzajamni lajk ostaju ovdje i u
+                      Svi korisnici sa kojima imaš spoj ostaju ovdje i u
                       porukama.
                     </p>
                   </div>
@@ -1088,8 +1143,8 @@ export default function CimeriPage() {
                       padding: "10px 0",
                     }}
                   >
-                    Još nemaš uzajamnih spojeva. Kad klikneš srce na profilu
-                    koji je i tebe lajkovao, pojaviće se ovdje.
+                    Još nemaš sačuvanih spojeva. Kad se spojiš sa cimerom,
+                    pojaviće se ovdje.
                   </p>
                 ) : (
                   <div
@@ -1209,7 +1264,7 @@ export default function CimeriPage() {
                 style={{
                   maxWidth: "620px",
                   margin: "0 auto 30px auto",
-                  background: "var(--glass-bg)",
+                  background: "rgba(20, 22, 43, 0.9)",
                   backdropFilter: "var(--glass-blur)",
                   WebkitBackdropFilter: "var(--glass-blur)",
                   border: "1px solid var(--glass-border)",
@@ -1550,7 +1605,7 @@ export default function CimeriPage() {
                 style={{
                   maxWidth: "500px",
                   margin: "0 auto",
-                  background: "var(--glass-bg)",
+                  background: "rgba(20, 22, 43, 0.9)",
                   padding: "30px",
                   borderRadius: "20px",
                   border: "1px solid var(--glass-border)",
@@ -2213,6 +2268,7 @@ export default function CimeriPage() {
 
         {matchedUser && (
           <div
+            className="match-modal-overlay"
             style={{
               position: "fixed",
               inset: 0,
@@ -2231,13 +2287,10 @@ export default function CimeriPage() {
               style={{
                 width: "100%",
                 maxWidth: "430px",
-                background: "var(--glass-bg)",
-                border: "1px solid rgba(255, 87, 34, 0.5)",
                 borderRadius: "26px",
                 padding: "32px 24px",
                 textAlign: "center",
                 color: "white",
-                boxShadow: "0 24px 60px rgba(0, 0, 0, 0.58)",
               }}
             >
               <div
@@ -2276,7 +2329,7 @@ export default function CimeriPage() {
                   lineHeight: 1.5,
                 }}
               >
-                Obostrani lajk sa{" "}
+                Spoj sa{" "}
                 <strong style={{ color: "white" }}>{matchedUser.ime}</strong>{" "}
                 ({matchedUser.grad})! Spoj je sačuvan u tvojim spojevima i
                 porukama.

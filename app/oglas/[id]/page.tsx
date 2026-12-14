@@ -28,10 +28,14 @@ export default function OglasDetaljiPage() {
   const [isticanjeLoading, setIsticanjeLoading] = useState(false);
   const [brisanjeLoading, setBrisanjeLoading] = useState(false);
 
+  const [jeUKorpi, setJeUKorpi] = useState(false);
+  const [korpaAnim, setKorpaAnim] = useState(false);
+
   const [jeSacuvan, setJeSacuvan] = useState(false);
   const [sacuvajAnim, setSacuvajAnim] = useState(false);
   const [kopiranoAnim, setKopiranoAnim] = useState(false);
 
+  const korpaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sacuvajTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const kopiranoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -42,6 +46,7 @@ export default function OglasDetaljiPage() {
 
   useEffect(() => {
     return () => {
+      if (korpaTimerRef.current) clearTimeout(korpaTimerRef.current);
       if (sacuvajTimerRef.current) clearTimeout(sacuvajTimerRef.current);
       if (kopiranoTimerRef.current) clearTimeout(kopiranoTimerRef.current);
     };
@@ -54,6 +59,8 @@ export default function OglasDetaljiPage() {
       setLoading(true);
       setPrikaziTelefon(false);
       setVlasnikTelefon(null);
+      setJeUKorpi(false);
+      setJeSacuvan(false);
 
       // 1. Uzimamo oglas
       const { data: oglasData, error: oglasError } = await supabase
@@ -84,18 +91,30 @@ export default function OglasDetaljiPage() {
 
         setJePremium(Boolean(premiumData));
 
-        // 4. Dohvat broja telefona vlasnika oglasa (ako postoji u tabeli korisnici)
+        // 4. Dohvat broja telefona vlasnika oglasa
+        let pronadjenTelefon: string | null = null;
         if (oglasData.korisnik_id) {
-          const { data: vlasnikData } = await supabase
+          const { data: poId } = await supabase
             .from("korisnici")
             .select("telefon")
             .eq("id", oglasData.korisnik_id)
             .maybeSingle();
 
-          setVlasnikTelefon(vlasnikData?.telefon?.trim() || null);
-        }
+          pronadjenTelefon = poId?.telefon?.trim() || null;
 
-        // 5. Provjera vlasnika i da li je oglas već sačuvan
+          if (!pronadjenTelefon && typeof oglasData.korisnik_id === "string") {
+            const { data: poAuthId } = await supabase
+              .from("korisnici")
+              .select("telefon")
+              .eq("auth_user_id", oglasData.korisnik_id)
+              .maybeSingle();
+
+            pronadjenTelefon = poAuthId?.telefon?.trim() || null;
+          }
+        }
+        setVlasnikTelefon(pronadjenTelefon);
+
+        // 5. Provjera vlasnika, sačuvanih oglasa i korpe
         const {
           data: { user },
         } = await supabase.auth.getUser();
@@ -110,14 +129,24 @@ export default function OglasDetaljiPage() {
               setIsVlasnik(true);
             }
 
-            const { data: sacuvanRed } = await supabase
-              .from("sacuvani_oglasi")
-              .select("id")
-              .eq("korisnik_id", korisnik.id)
-              .eq("oglas_id", oglasData.id)
-              .maybeSingle();
+            const [{ data: sacuvanRed }, { data: korpaRed }] =
+              await Promise.all([
+                supabase
+                  .from("sacuvani_oglasi")
+                  .select("id")
+                  .eq("korisnik_id", korisnik.id)
+                  .eq("oglas_id", oglasData.id)
+                  .maybeSingle(),
+                supabase
+                  .from("korpa_stavke")
+                  .select("id")
+                  .eq("korisnik_id", korisnik.id)
+                  .eq("oglas_id", oglasData.id)
+                  .maybeSingle(),
+              ]);
 
             setJeSacuvan(Boolean(sacuvanRed));
+            setJeUKorpi(Boolean(korpaRed));
           }
         }
       }
@@ -132,6 +161,14 @@ export default function OglasDetaljiPage() {
 
     fetchOglas();
   }, [id, supabase]);
+
+  const triggerKorpaAnim = () => {
+    setKorpaAnim(true);
+    if (korpaTimerRef.current) clearTimeout(korpaTimerRef.current);
+    korpaTimerRef.current = setTimeout(() => {
+      setKorpaAnim(false);
+    }, 650);
+  };
 
   const triggerSacuvajAnim = () => {
     setSacuvajAnim(true);
@@ -240,18 +277,28 @@ export default function OglasDetaljiPage() {
       .eq("oglas_id", oglas.id)
       .maybeSingle();
     if (postojecaStavka) {
+      setJeUKorpi(true);
+      triggerKorpaAnim();
       setToast({ message: "Ovaj oglas je već u vašoj korpi!", type: "info" });
       return;
     }
+
+    const prethodnoUKorpi = jeUKorpi;
+    setJeUKorpi(true);
+    triggerKorpaAnim();
+
     const { error } = await supabase
       .from("korpa_stavke")
       .insert({ korisnik_id: korisnik.id, oglas_id: oglas.id, kolicina: 1 });
-    if (error) setToast({ message: "Greška: " + error.message, type: "error" });
-    else
+    if (error) {
+      setJeUKorpi(prethodnoUKorpi);
+      setToast({ message: "Greška: " + error.message, type: "error" });
+    } else {
       setToast({
         message: "Oglas je uspješno dodan u korpu!",
         type: "success",
       });
+    }
   };
 
   const handleSacuvaj = async () => {
@@ -361,8 +408,21 @@ export default function OglasDetaljiPage() {
     setToast({ message: "Link oglasa je kopiran!", type: "success" });
   };
 
-  const handlePozovi = () => {
-    setPrikaziTelefon((prev) => !prev);
+  const handlePozovi = async () => {
+    const sljedeciPrikaz = !prikaziTelefon;
+    setPrikaziTelefon(sljedeciPrikaz);
+
+    if (sljedeciPrikaz && !vlasnikTelefon && oglas?.korisnik_id) {
+      const { data: poId } = await supabase
+        .from("korisnici")
+        .select("telefon")
+        .eq("id", oglas.korisnik_id)
+        .maybeSingle();
+
+      if (poId?.telefon?.trim()) {
+        setVlasnikTelefon(poId.telefon.trim());
+      }
+    }
   };
 
   if (loading)
@@ -384,6 +444,10 @@ export default function OglasDetaljiPage() {
       : oglas.tip === "posao"
         ? "fa-laptop-code"
         : "fa-file-code";
+
+  const telHref = vlasnikTelefon
+    ? `tel:${vlasnikTelefon.replace(/[^+\d]/g, "")}`
+    : null;
 
   return (
     <>
@@ -747,9 +811,12 @@ export default function OglasDetaljiPage() {
                     <button
                       type="button"
                       onClick={handleDodajUKorpu}
+                      className={korpaAnim ? "btn-feedback-pop" : undefined}
                       style={{
                         flex: "1 1 200px",
-                        background: "transparent",
+                        background: jeUKorpi
+                          ? "rgba(255, 87, 34, 0.16)"
+                          : "transparent",
                         border: "2px solid var(--primary-orange)",
                         color: "var(--primary-orange)",
                         padding: "15px",
@@ -761,9 +828,17 @@ export default function OglasDetaljiPage() {
                         alignItems: "center",
                         justifyContent: "center",
                         gap: "10px",
+                        transition: "all 0.2s ease",
                       }}
                     >
-                      <i className="fa-solid fa-cart-plus"></i> Dodaj u korpu
+                      <i
+                        className={
+                          jeUKorpi
+                            ? "fa-solid fa-check"
+                            : "fa-solid fa-cart-plus"
+                        }
+                      ></i>{" "}
+                      {jeUKorpi ? "Dodano" : "Dodaj u korpu"}
                     </button>
                   )}
                   <button
@@ -863,9 +938,13 @@ export default function OglasDetaljiPage() {
                     onClick={handlePozovi}
                     style={{
                       flex: "0.5 1 120px",
-                      background: "var(--glass-bg)",
-                      border: "1px solid var(--glass-border)",
-                      color: "white",
+                      background: prikaziTelefon
+                        ? "rgba(255, 87, 34, 0.16)"
+                        : "var(--glass-bg)",
+                      border: prikaziTelefon
+                        ? "1px solid var(--primary-orange)"
+                        : "1px solid var(--glass-border)",
+                      color: prikaziTelefon ? "var(--primary-orange)" : "white",
                       padding: "15px",
                       borderRadius: "12px",
                       fontWeight: "600",
@@ -893,18 +972,48 @@ export default function OglasDetaljiPage() {
                       fontWeight: vlasnikTelefon ? 700 : 500,
                       display: "flex",
                       alignItems: "center",
-                      gap: "10px",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      flexWrap: "wrap",
                     }}
                   >
-                    <i
-                      className="fa-solid fa-phone"
-                      style={{ color: "var(--primary-orange)" }}
-                    ></i>
-                    <span>
-                      {vlasnikTelefon
-                        ? vlasnikTelefon
-                        : "Korisnik nije unio broj telefona."}
-                    </span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                      }}
+                    >
+                      <i
+                        className="fa-solid fa-phone"
+                        style={{ color: "var(--primary-orange)" }}
+                      ></i>
+                      <span>
+                        {vlasnikTelefon
+                          ? vlasnikTelefon
+                          : "Korisnik nije unio broj telefona."}
+                      </span>
+                    </div>
+
+                    {telHref && (
+                      <a
+                        href={telHref}
+                        style={{
+                          background: "var(--primary-orange)",
+                          color: "white",
+                          textDecoration: "none",
+                          padding: "8px 14px",
+                          borderRadius: "10px",
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
+                      >
+                        <i className="fa-solid fa-phone-volume"></i> Nazovi
+                      </a>
+                    )}
                   </div>
                 )}
               </>

@@ -42,6 +42,107 @@ export default function Header() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
 
+  const osigurajProfilKorisnika = async (
+    authUser: {
+      id: string;
+      email?: string | null;
+      user_metadata?: Record<string, unknown>;
+    },
+    fallbackPodaci?: {
+      ime?: string | null;
+      prezime?: string | null;
+      telefon?: string | null;
+      fakultet_id?: string | number | null;
+      godina_studija?: string | number | null;
+      grad?: string | null;
+      uloga?: "student" | "firma" | "admin" | null;
+      pib?: string | null;
+      adresa?: string | null;
+    },
+  ) => {
+    const meta = authUser.user_metadata ?? {};
+    const telefonVrijednost =
+      (
+        fallbackPodaci?.telefon ??
+        (typeof meta.telefon === "string" ? meta.telefon : "") ??
+        ""
+      ).trim() || null;
+
+    const { data: postojeci, error: selectError } = await supabase
+      .from("korisnici")
+      .select("id, telefon")
+      .eq("auth_user_id", authUser.id)
+      .maybeSingle();
+
+    if (selectError) {
+      return;
+    }
+
+    if (postojeci) {
+      if (telefonVrijednost && !postojeci.telefon) {
+        await supabase
+          .from("korisnici")
+          .update({ telefon: telefonVrijednost })
+          .eq("id", postojeci.id);
+      }
+      return;
+    }
+
+    const imeRaw =
+      fallbackPodaci?.ime ?? (typeof meta.ime === "string" ? meta.ime : "");
+    const imeVrijednost = imeRaw.trim() || "Korisnik";
+
+    const prezimeRaw =
+      fallbackPodaci?.prezime ??
+      (typeof meta.prezime === "string" ? meta.prezime : "");
+    const prezimeVrijednost = prezimeRaw.trim() || "";
+
+    const rawUloga = fallbackPodaci?.uloga ?? meta.uloga;
+    const ulogaVrijednost: UserRole = isValidRole(rawUloga)
+      ? rawUloga
+      : "student";
+
+    const rawFakultet = fallbackPodaci?.fakultet_id ?? meta.fakultet_id;
+    const fakultetId =
+      rawFakultet !== null && rawFakultet !== undefined && String(rawFakultet).trim() !== ""
+        ? Number(rawFakultet)
+        : null;
+
+    const rawGodina = fallbackPodaci?.godina_studija ?? meta.godina_studija;
+    const godinaStudija =
+      rawGodina !== null && rawGodina !== undefined && String(rawGodina).trim() !== ""
+        ? Number(rawGodina)
+        : null;
+
+    const gradRaw =
+      fallbackPodaci?.grad ?? (typeof meta.grad === "string" ? meta.grad : "");
+    const gradVrijednost = gradRaw.trim() || null;
+
+    const pibRaw =
+      fallbackPodaci?.pib ?? (typeof meta.pib === "string" ? meta.pib : "");
+    const pibVrijednost = pibRaw.trim() || null;
+
+    const adresaRaw =
+      fallbackPodaci?.adresa ??
+      (typeof meta.adresa === "string" ? meta.adresa : "");
+    const adresaVrijednost = adresaRaw.trim() || null;
+
+    await supabase.from("korisnici").insert({
+      auth_user_id: authUser.id,
+      email: authUser.email ?? "",
+      lozinka_hash: "supabase_auth",
+      ime: imeVrijednost,
+      prezime: prezimeVrijednost,
+      telefon: telefonVrijednost,
+      fakultet_id: Number.isNaN(fakultetId) ? null : fakultetId,
+      godina_studija: Number.isNaN(godinaStudija) ? null : godinaStudija,
+      grad: gradVrijednost,
+      uloga: ulogaVrijednost,
+      pib: pibVrijednost,
+      adresa: adresaVrijednost,
+    });
+  };
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [authPromptMessage, setAuthPromptMessage] = useState<string | null>(
@@ -156,6 +257,8 @@ export default function Header() {
 
       if (currentUser) {
         setKorisnikId(null);
+        await osigurajProfilKorisnika(currentUser);
+
         const metaRole = currentUser.user_metadata?.uloga;
         if (isValidRole(metaRole)) {
           setUserRole(metaRole);
@@ -207,18 +310,20 @@ export default function Header() {
           setUserRole(metaRole);
         }
 
-        supabase
-          .from("korisnici")
-          .select("id, uloga, slika_url")
-          .eq("auth_user_id", currentUser.id)
-          .single()
-          .then(({ data }) => {
-            if (isValidRole(data?.uloga)) {
-              setUserRole(data.uloga);
-            }
-            if (data?.id) setKorisnikId(data.id);
-            setAvatarUrl(data?.slika_url || null);
-          });
+        void osigurajProfilKorisnika(currentUser).then(() =>
+          supabase
+            .from("korisnici")
+            .select("id, uloga, slika_url")
+            .eq("auth_user_id", currentUser.id)
+            .single()
+            .then(({ data }) => {
+              if (isValidRole(data?.uloga)) {
+                setUserRole(data.uloga);
+              }
+              if (data?.id) setKorisnikId(data.id);
+              setAvatarUrl(data?.slika_url || null);
+            }),
+        );
       } else {
         setUserRole(null);
         setKorisnikId(null);
@@ -287,7 +392,7 @@ export default function Header() {
       form.elements.namedItem("login-password") as HTMLInputElement
     ).value;
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -297,6 +402,10 @@ export default function Header() {
         type: "error",
       });
     } else {
+      if (data.user) {
+        await osigurajProfilKorisnika(data.user);
+      }
+
       setToast({
         message: "Uspješno ste prijavljeni!",
         type: "success",
@@ -317,6 +426,9 @@ export default function Header() {
       form.elements.namedItem("reg-password") as HTMLInputElement
     ).value;
     const ime = (form.elements.namedItem("reg-ime") as HTMLInputElement).value;
+    const telefon =
+      (form.elements.namedItem("reg-telefon") as HTMLInputElement)?.value.trim() ||
+      null;
     const grad = (form.elements.namedItem("reg-grad") as HTMLInputElement)
       .value;
 
@@ -339,13 +451,14 @@ export default function Header() {
         .value;
     }
 
-    const { error } = await supabase.auth.signUp({
+    const { data: signUpData, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
           ime: ime,
           prezime: prezime,
+          telefon: telefon,
           fakultet_id: fakultet,
           godina_studija: godina,
           grad: grad,
@@ -362,6 +475,20 @@ export default function Header() {
         type: "error",
       });
     } else {
+      if (signUpData.session?.user) {
+        await osigurajProfilKorisnika(signUpData.session.user, {
+          ime,
+          prezime,
+          telefon,
+          fakultet_id: fakultet,
+          godina_studija: godina,
+          grad,
+          uloga: tipNaloga,
+          pib,
+          adresa,
+        });
+      }
+
       setToast({
         message:
           "Nalog uspješno napravljen! Provjerite email i kliknite na link za potvrdu, a zatim se prijavite.",
@@ -1410,6 +1537,15 @@ export default function Header() {
                 </div>
               </>
             )}
+
+            <div className="input-group">
+              <label>Broj telefona</label>
+              <input
+                type="tel"
+                name="reg-telefon"
+                placeholder="npr. +387 61 123 456"
+              />
+            </div>
 
             <div className="input-group">
               <label>Email adresa</label>
