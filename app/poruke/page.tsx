@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
+import { posaljiChatNotifikaciju } from "../../lib/chat";
 import Header from "../Header";
 import Toast from "../components/Toast";
 import EmptyState from "../components/EmptyState";
@@ -182,7 +183,11 @@ function PorukeContent() {
         },
         (payload) => {
           if (payload.eventType === "INSERT") {
-            setPoruke((prev) => [...prev, payload.new]);
+            setPoruke((prev) =>
+              prev.some((p) => p.id === payload.new.id)
+                ? prev
+                : [...prev, payload.new],
+            );
           } else if (payload.eventType === "UPDATE") {
             setPoruke((prev) =>
               prev.map((p) => (p.id === payload.new.id ? payload.new : p)),
@@ -217,7 +222,7 @@ function PorukeContent() {
   const handlePosalji = async () => {
     if (novaPoruka.trim() === "" || !aktivnaSoba || !userId) return;
 
-    const tekst = novaPoruka;
+    const tekst = novaPoruka.trim();
     setNovaPoruka("");
 
     const { error } = await supabase.from("poruke").insert({
@@ -232,7 +237,10 @@ function PorukeContent() {
         type: "error",
       });
       setNovaPoruka(tekst);
+      return;
     }
+
+    await posaljiChatNotifikaciju(aktivnaSoba, userId, tekst);
   };
 
   // Brisanje cijele sobe
@@ -245,7 +253,6 @@ function PorukeContent() {
 
     if (!userId) return;
 
-    // Umjesto brisanja, samo označavamo da je korisnik sakrio sobu
     const { error } = await supabase
       .from("chat_ucesnici")
       .update({ sakriveno: true, sakriveno_u: new Date().toISOString() })
@@ -256,7 +263,6 @@ function PorukeContent() {
       console.error("Greška pri uklanjanju razgovora:", error);
       setToast({ message: "Greška: " + error.message, type: "error" });
     } else {
-      // Uklanjamo sobu iz lokalnog prikaza
       setSobe(sobe.filter((s) => s.id !== sobaId));
       if (aktivnaSoba === sobaId) setAktivnaSoba(null);
       setToast({ message: "Razgovor uklonjen iz prikaza.", type: "success" });
@@ -1108,7 +1114,9 @@ export default function PorukePage() {
   return (
     <Suspense
       fallback={
-        <div style={{ color: "white", textAlign: "center", marginTop: "100px" }}>
+        <div
+          style={{ color: "white", textAlign: "center", marginTop: "100px" }}
+        >
           Učitavanje poruka...
         </div>
       }

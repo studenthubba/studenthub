@@ -26,10 +26,6 @@ export type CimerSpoj = {
   sobaId: number | null;
 };
 
-/**
- * Kreira ili vraća postojeću chat sobu između trenutnog korisnika
- * i sagovornika za dati oglas.
- */
 export async function kreirajChatSobu(
   oglasId: number,
   sagovornikId: number,
@@ -44,10 +40,6 @@ export async function kreirajChatSobu(
   return { sobaId: data as number, error: null };
 }
 
-/**
- * Kreira ili vraća postojeću direktnu chat sobu (bez oglasa)
- * između trenutnog prijavljenog korisnika i sagovornika preko `chat_ucesnici`.
- */
 export async function kreirajCimerChatSobu(
   sagovornikId: number,
 ): Promise<{ sobaId: number | null; error: string | null }> {
@@ -86,7 +78,6 @@ export async function kreirajCimerChatSobu(
     };
   }
 
-  // 1. Pronađi sve direktne sobe (oglas_id IS NULL) u kojima učestvuje mojId
   const { data: mojeSobe, error: mojeSobeError } = await supabase
     .from("chat_ucesnici")
     .select("chat_soba_id, chat_sobe!inner(id, oglas_id)")
@@ -120,7 +111,6 @@ export async function kreirajCimerChatSobu(
     }
   }
 
-  // 2. Kreiraj novu chat sobu (bez sagovornik_id kolone)
   const { data: novaSoba, error: insertError } = await supabase
     .from("chat_sobe")
     .insert({
@@ -137,7 +127,6 @@ export async function kreirajCimerChatSobu(
     };
   }
 
-  // 3. Dodaj oba učesnika u chat_ucesnici
   const { error: ucesniciInsertError } = await supabase
     .from("chat_ucesnici")
     .insert([
@@ -158,10 +147,6 @@ export async function kreirajCimerChatSobu(
   return { sobaId: Number(novaSoba.id), error: null };
 }
 
-/**
- * Vraća sve korisnike sa kojima trenutni korisnik ima uzajamni `lajk`
- * u `swipe_odluke`, zajedno sa ID-jem direktne chat sobe ako već postoji.
- */
 export async function dohvatiUzajamneCimerSpojeve(
   mojId: number,
 ): Promise<CimerSpoj[]> {
@@ -205,7 +190,6 @@ export async function dohvatiUzajamneCimerSpojeve(
     .select("id, ime, prezime, grad, slika_url")
     .in("id", matchedIds);
 
-  // Pronađi postojeće direktne sobe (oglas_id IS NULL) sa bilo kojim od match korisnika
   const sobaPoKorisniku = new Map<number, number>();
   const { data: mojeDirektneSobe } = await supabase
     .from("chat_ucesnici")
@@ -248,9 +232,6 @@ export async function dohvatiUzajamneCimerSpojeve(
   }));
 }
 
-/**
- * Pronalazi ili kreira chat sobu između prijavljenog korisnika i odabranog kolege.
- */
 export async function otvoriKolegaChatSobu(
   sagovornikId: number,
 ): Promise<{ sobaId: number | null; error: string | null }> {
@@ -258,7 +239,60 @@ export async function otvoriKolegaChatSobu(
 }
 
 /**
- * Šalje poruku u sobu. Vraća grešku ako nije uspjelo.
+ * Kreira notifikaciju za ostale učesnike u chat sobi kad stigne nova poruka.
+ */
+export async function posaljiChatNotifikaciju(
+  sobaId: number,
+  posiljalacId: number,
+  sadrzajPoruke: string,
+): Promise<void> {
+  const supabase = createClient();
+
+  const [{ data: ucesnici }, { data: posiljalac }] = await Promise.all([
+    supabase
+      .from("chat_ucesnici")
+      .select("korisnik_id")
+      .eq("chat_soba_id", sobaId)
+      .neq("korisnik_id", posiljalacId),
+    supabase
+      .from("korisnici")
+      .select("ime, prezime")
+      .eq("id", posiljalacId)
+      .maybeSingle(),
+  ]);
+
+  const primaoci = Array.from(
+    new Set(
+      (ucesnici ?? [])
+        .map((u) => Number(u.korisnik_id))
+        .filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  );
+
+  if (primaoci.length === 0) return;
+
+  const imePosiljaoca =
+    [posiljalac?.ime, posiljalac?.prezime].filter(Boolean).join(" ").trim() ||
+    "Nova poruka";
+
+  const kratakTekst =
+    sadrzajPoruke.trim().length > 90
+      ? `${sadrzajPoruke.trim().slice(0, 90)}...`
+      : sadrzajPoruke.trim();
+
+  const redovi = primaoci.map((korisnikId) => ({
+    korisnik_id: korisnikId,
+    naslov: `Nova poruka — ${imePosiljaoca}`,
+    sadrzaj: kratakTekst,
+    procitano: false,
+    target_url: `/poruke?soba=${sobaId}`,
+  }));
+
+  await supabase.from("notifikacije").insert(redovi);
+}
+
+/**
+ * Šalje poruku u sobu i obavještava sagovornika.
  */
 export async function posaljiPoruku(
   sobaId: number,
@@ -266,17 +300,21 @@ export async function posaljiPoruku(
   sadrzaj: string,
 ): Promise<{ error: string | null }> {
   const supabase = createClient();
+  const cistTekst = sadrzaj.trim();
+  if (!cistTekst) return { error: "Poruka ne može biti prazna." };
+
   const { error } = await supabase.from("poruke").insert({
     chat_soba_id: sobaId,
     posiljalac_id: posiljalacId,
-    sadrzaj: sadrzaj.trim(),
+    sadrzaj: cistTekst,
   });
-  return { error: error?.message ?? null };
+
+  if (error) return { error: error.message };
+
+  await posaljiChatNotifikaciju(sobaId, posiljalacId, cistTekst);
+  return { error: null };
 }
 
-/**
- * Označava sve primljene poruke u sobi kao pročitane.
- */
 export async function oznaciKaoProcitano(
   sobaId: number,
   mojId: number,
@@ -290,27 +328,40 @@ export async function oznaciKaoProcitano(
     .eq("procitano", false);
 }
 
-/**
- * Pretplata na nove poruke u sobi (Realtime).
- * Vraća channel koji treba unsubscribe-ovati u cleanup-u.
- */
 export function pretplatiSeNaPoruke(
   sobaId: number,
-  onNovaPoruka: (poruka: Poruka) => void,
+  onDogadjaj: (payload: {
+    eventType: "INSERT" | "UPDATE" | "DELETE";
+    new: Poruka;
+    old: Partial<Poruka>;
+  }) => void,
 ): RealtimeChannel {
   const supabase = createClient();
+  const channelName = `chat_soba_${sobaId}`;
+
+  const postojeci = supabase
+    .getChannels()
+    .find((ch) => ch.topic === `realtime:${channelName}`);
+  if (postojeci) {
+    void supabase.removeChannel(postojeci);
+  }
+
   return supabase
-    .channel(`chat_soba_${sobaId}`)
+    .channel(channelName)
     .on(
       "postgres_changes",
       {
-        event: "INSERT",
+        event: "*",
         schema: "public",
         table: "poruke",
         filter: `chat_soba_id=eq.${sobaId}`,
       },
       (payload) => {
-        onNovaPoruka(payload.new as Poruka);
+        onDogadjaj({
+          eventType: payload.eventType as "INSERT" | "UPDATE" | "DELETE",
+          new: payload.new as Poruka,
+          old: (payload.old ?? {}) as Partial<Poruka>,
+        });
       },
     )
     .subscribe();
