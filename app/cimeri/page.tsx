@@ -89,7 +89,7 @@ export default function CimeriPage() {
     type: "success" | "error" | "info";
   } | null>(null);
 
-  // Match obavještenje i pokretanje prijateljstva / chata
+  // Match animacija i pokretanje prijateljstva / chata
   const [matchedUser, setMatchedUser] = useState<{
     korisnikId: number;
     sobaId: number | null;
@@ -107,7 +107,7 @@ export default function CimeriPage() {
   const [pusac, setPusac] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // NOVA POLJA ZA PROŠIRENU FORMU
+  // Proširena polja forme
   const [pol, setPol] = useState("svejedno");
   const [traziCimera, setTraziCimera] = useState("svejedno");
   const [datumUseljenja, setDatumUseljenja] = useState("");
@@ -121,7 +121,7 @@ export default function CimeriPage() {
   const [uploadingSlika, setUploadingSlika] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Stanja za filtere
+  // Filteri
   const [filterBudzet, setFilterBudzet] = useState("");
   const [filterLokacija, setFilterLokacija] = useState("");
   const [filterPusac, setFilterPusac] = useState(false);
@@ -130,7 +130,7 @@ export default function CimeriPage() {
   const [filterZabave, setFilterZabave] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
 
-  // Stanja za swipe
+  // Swipe stanja
   const [currentIndex, setCurrentIndex] = useState(0);
   const [swipeDirection, setSwipeDirection] = useState<
     "left" | "right" | "up" | null
@@ -142,32 +142,29 @@ export default function CimeriPage() {
 
   const supabase = createClient();
 
-  const osveziSpojeve = useCallback(
-    async (trenutniKorisnikId: number) => {
-      const lista = await dohvatiUzajamneCimerSpojeve(trenutniKorisnikId);
-      setSpojevi((prev) => {
-        const spojPoId = new Map<number, CimerSpoj>();
-        for (const item of lista) {
-          spojPoId.set(item.korisnikId, item);
-        }
-        for (const existing of prev) {
-          if (!spojPoId.has(existing.korisnikId)) {
-            spojPoId.set(existing.korisnikId, existing);
-          } else {
-            const dbItem = spojPoId.get(existing.korisnikId)!;
-            if (!dbItem.sobaId && existing.sobaId) {
-              spojPoId.set(existing.korisnikId, {
-                ...dbItem,
-                sobaId: existing.sobaId,
-              });
-            }
+  const osveziSpojeve = useCallback(async (trenutniKorisnikId: number) => {
+    const lista = await dohvatiUzajamneCimerSpojeve(trenutniKorisnikId);
+    setSpojevi((prev) => {
+      const spojPoId = new Map<number, CimerSpoj>();
+      for (const item of lista) {
+        spojPoId.set(item.korisnikId, item);
+      }
+      for (const existing of prev) {
+        if (!spojPoId.has(existing.korisnikId)) {
+          spojPoId.set(existing.korisnikId, existing);
+        } else {
+          const dbItem = spojPoId.get(existing.korisnikId)!;
+          if (!dbItem.sobaId && existing.sobaId) {
+            spojPoId.set(existing.korisnikId, {
+              ...dbItem,
+              sobaId: existing.sobaId,
+            });
           }
         }
-        return Array.from(spojPoId.values());
-      });
-    },
-    [],
-  );
+      }
+      return Array.from(spojPoId.values());
+    });
+  }, []);
 
   const otvoriChatSaKorisnikom = useCallback(
     async (targetUserId: number, postojeciSobaId?: number | null) => {
@@ -212,10 +209,7 @@ export default function CimeriPage() {
     async (spoj: CimerSpoj) => {
       if (openingMatchId === spoj.korisnikId) return;
       setOpeningMatchId(spoj.korisnikId);
-      const sobaId = await otvoriChatSaKorisnikom(
-        spoj.korisnikId,
-        spoj.sobaId,
-      );
+      const sobaId = await otvoriChatSaKorisnikom(spoj.korisnikId, spoj.sobaId);
       if (sobaId && spoj.sobaId !== sobaId) {
         setSpojevi((prev) =>
           prev.map((item) =>
@@ -647,18 +641,20 @@ export default function CimeriPage() {
     setSwipeDirection(direction);
 
     const trenutnaKartica = cards[currentIndex];
+    const karticaId = trenutnaKartica?.id;
+    const targetKorisnikId = trenutnaKartica?.korisnikId;
 
     let odluka = "preskoceno";
     if (direction === "right") odluka = "lajk";
     if (direction === "left") odluka = "odbijeno";
 
-    if (userId && trenutnaKartica?.korisnikId) {
+    if (userId && targetKorisnikId) {
       const { error: swipeError } = await supabase
         .from("swipe_odluke")
         .upsert(
           {
             korisnik_id: userId,
-            oglas_id: trenutnaKartica.korisnikId,
+            oglas_id: targetKorisnikId,
             odluka: odluka,
           },
           { onConflict: "korisnik_id,oglas_id" },
@@ -676,7 +672,7 @@ export default function CimeriPage() {
         const { data: uzajamniLajk, error: matchError } = await supabase
           .from("swipe_odluke")
           .select("id")
-          .eq("korisnik_id", trenutnaKartica.korisnikId)
+          .eq("korisnik_id", targetKorisnikId)
           .eq("oglas_id", userId)
           .eq("odluka", "lajk")
           .maybeSingle();
@@ -688,20 +684,16 @@ export default function CimeriPage() {
           );
         }
 
-        if (uzajamniLajk) {
-          const { sobaId, error: sobaError } = await kreirajCimerChatSobu(
-            trenutnaKartica.korisnikId,
-          );
+        const { sobaId, error: sobaError } =
+          await kreirajCimerChatSobu(targetKorisnikId);
 
-          if (sobaError) {
-            console.error(
-              "Greška pri kreiranju chat sobe za match:",
-              sobaError,
-            );
-          }
+        if (sobaError) {
+          console.error("Greška pri kreiranju chat sobe za match:", sobaError);
+        }
 
+        if (uzajamniLajk || sobaId) {
           const noviSpoj: CimerSpoj = {
-            korisnikId: trenutnaKartica.korisnikId,
+            korisnikId: targetKorisnikId,
             ime: trenutnaKartica.ime,
             grad: trenutnaKartica.grad,
             slika: trenutnaKartica.slika,
@@ -718,7 +710,7 @@ export default function CimeriPage() {
           await osveziSpojeve(userId);
 
           setMatchedUser({
-            korisnikId: trenutnaKartica.korisnikId,
+            korisnikId: targetKorisnikId,
             sobaId: sobaId ?? null,
             ime: trenutnaKartica.ime,
             slika: trenutnaKartica.slika,
@@ -729,10 +721,16 @@ export default function CimeriPage() {
     }
 
     setTimeout(() => {
-      setCards((prev) => prev.filter((_, idx) => idx !== currentIndex));
+      setCards((prev) => {
+        const osvjezeni = prev.filter((item) => item.id !== karticaId);
+        setCurrentIndex((idx) =>
+          Math.min(idx, Math.max(0, osvjezeni.length - 1)),
+        );
+        return osvjezeni;
+      });
       setSwipeDirection(null);
       setDragOffsetX(0);
-    }, 400);
+    }, 380);
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -1114,7 +1112,7 @@ export default function CimeriPage() {
                 >
                   <div>
                     <h4 style={{ margin: 0, fontSize: "16px" }}>
-                      Sačuvani spojevi
+                      Moji spojevi
                     </h4>
                     <p
                       style={{
@@ -1893,7 +1891,9 @@ export default function CimeriPage() {
                           const formatted = formatDmyTyping(e.target.value);
                           setDatumUseljenjaInput(formatted);
                           const parsed = dmyToIso(formatted);
-                          setDatumUseljenja(parsed.valid ? parsed.iso || "" : "");
+                          setDatumUseljenja(
+                            parsed.valid ? parsed.iso || "" : "",
+                          );
                         }}
                         style={{
                           width: "100%",
@@ -2337,8 +2337,8 @@ export default function CimeriPage() {
                 }}
               >
                 Spoj sa{" "}
-                <strong style={{ color: "white" }}>{matchedUser.ime}</strong>{" "}
-                ({matchedUser.grad})! Spoj je sačuvan u tvojim spojevima i
+                <strong style={{ color: "white" }}>{matchedUser.ime}</strong> (
+                {matchedUser.grad})! Spoj je sačuvan u tvojim spojevima i
                 porukama.
               </p>
 
