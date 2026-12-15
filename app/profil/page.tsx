@@ -49,6 +49,32 @@ const STATUS_META: Record<
   },
 };
 
+function OdobrenoBedzIkona({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      style={{ display: "block", flexShrink: 0 }}
+    >
+      <path
+        d="M12 2.25L14.78 4.45L18.24 4.18L19.04 7.56L21.95 9.46L20.54 12.64L21.95 15.82L19.04 17.72L18.24 21.1L14.78 20.83L12 23.03L9.22 20.83L5.76 21.1L4.96 17.72L2.05 15.82L3.46 12.64L2.05 9.46L4.96 7.56L5.76 4.18L9.22 4.45L12 2.25Z"
+        fill="#FF5722"
+      />
+      <path
+        d="M8.5 12.6L10.8 14.9L15.7 9.9"
+        stroke="#FFFFFF"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function VerifikovaniBedz({
   naziv = "Verifikovan nalog",
 }: {
@@ -776,7 +802,12 @@ export default function ProfilPage() {
                     fontWeight: 600,
                   }}
                 >
-                  <i className={`fa-solid ${meta.ikona}`}></i> {meta.label}
+                  {jeVerifikovan ? (
+                    <OdobrenoBedzIkona size={16} />
+                  ) : (
+                    <i className={`fa-solid ${meta.ikona}`}></i>
+                  )}{" "}
+                  {meta.label}
                 </div>
                 {!jeVerifikovan &&
                   (statusVerifikacije === "nije_verificiran" ||
