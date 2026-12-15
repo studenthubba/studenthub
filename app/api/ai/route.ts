@@ -82,10 +82,27 @@ async function dohvatiAktivneOglase(
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (
+      process.env.GEMINI_API_KEY ||
+      process.env.GEMINI_KEY ||
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+      ""
+    ).trim();
+
     if (!apiKey) {
       return NextResponse.json(
         { error: "Nedostaje GEMINI_API_KEY u environment varijablama." },
+        { status: 500, headers: CORS_HEADERS },
+      );
+    }
+
+    const envModel = process.env.GEMINI_MODEL?.trim();
+    if (!envModel) {
+      return NextResponse.json(
+        {
+          error:
+            "Nije podešen GEMINI_MODEL. Postavi naziv aktivnog modela u GEMINI_MODEL varijabli okruženja.",
+        },
         { status: 500, headers: CORS_HEADERS },
       );
     }
@@ -156,65 +173,39 @@ export async function POST(req: NextRequest) {
       },
     ];
 
-    const envModel = process.env.GEMINI_MODEL?.trim();
-    const modeliZaPokusaj = Array.from(
-      new Set([envModel].filter((m): m is string => Boolean(m))),
+    const geminiResponse = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(envModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents,
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 1024,
+          },
+        }),
+      },
     );
 
-    if (modeliZaPokusaj.length === 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Nije podešen GEMINI_MODEL. Postavi naziv aktivnog modela u GEMINI_MODEL varijabli okruženja.",
-        },
-        { status: 500, headers: CORS_HEADERS },
-      );
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let geminiData: any = null;
-    let korisceniModel = modeliZaPokusaj[0];
-    let zadnjaGreska = "";
-
-    for (const kandidatModel of modeliZaPokusaj) {
-      const geminiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(kandidatModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemInstruction }],
-            },
-            contents,
-            generationConfig: {
-              temperature: 0.7,
-              maxOutputTokens: 1024,
-            },
-          }),
-        },
-      );
-
-      if (geminiResponse.ok) {
-        geminiData = await geminiResponse.json();
-        korisceniModel = kandidatModel;
-        break;
-      }
-
-      zadnjaGreska = await geminiResponse.text();
-    }
-
-    if (!geminiData) {
+    if (!geminiResponse.ok) {
+      const greskaTekst = await geminiResponse.text();
+      console.error(`Gemini model "${envModel}" greška:`, greskaTekst);
       return NextResponse.json(
         {
           error: "AI servis trenutno nije uspio obraditi zahtjev.",
-          detalji: zadnjaGreska,
+          detalji: greskaTekst,
         },
         { status: 503, headers: CORS_HEADERS },
       );
     }
+
+    const geminiData = await geminiResponse.json();
 
     const odgovorTekst =
       geminiData?.candidates?.[0]?.content?.parts
@@ -234,7 +225,7 @@ export async function POST(req: NextRequest) {
       {
         odgovor: odgovorTekst,
         oglasi,
-        model: korisceniModel,
+        model: envModel,
       },
       { status: 200, headers: CORS_HEADERS },
     );
