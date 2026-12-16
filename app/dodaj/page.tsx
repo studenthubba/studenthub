@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase";
 import Toast from "../components/Toast";
@@ -8,6 +8,248 @@ import Header from "../Header";
 
 const MAX_SLIKA_BAJTOVA = 5 * 1024 * 1024; // 5 MB po slici
 const MAX_SLIKA_PO_OGLASU = 8;
+
+const OPCINE_SARAJEVO = [
+  "Stari Grad",
+  "Centar",
+  "Novo Sarajevo",
+  "Novi Grad",
+  "Ilidža",
+  "Vogošća",
+  "Hadžići",
+  "Ilijaš",
+  "Trnovo",
+];
+
+const NASELJA_PO_OPCINI: Record<string, string[]> = {
+  "Stari Grad": [
+    "Baščaršija",
+    "Bistrik",
+    "Kovači",
+    "Vratnik",
+    "Sedrenik",
+    "Logavina",
+    "Mejtaš",
+    "Komatin",
+    "Boguševac",
+    "Hrid",
+    "Bostarići",
+    "Alifakovac",
+    "Mahmutovac",
+    "Jarčedoli",
+    "Mošćanica",
+    "Zlatni Do",
+    "Mijatovića Kosa",
+  ],
+  Centar: [
+    "Marijin Dvor",
+    "Skenderija",
+    "Ciglane",
+    "Koševo",
+    "Koševsko Brdo",
+    "Breka",
+    "Bjelave",
+    "Grdonj",
+    "Crni Vrh",
+    "Soukbunar",
+    "Gornji Velešići",
+    "Donji Velešići",
+    "Pionirska Dolina",
+    "Nahorevo",
+    "Poljine",
+    "Slatina",
+    "Sutjeska",
+    "Park-šuma Betanija",
+  ],
+  "Novo Sarajevo": [
+    "Grbavica",
+    "Kovačići",
+    "Hrasno",
+    "Čengić Vila",
+    "Pofalići",
+    "Dolac Malta",
+    "Vraca",
+    "Gornji Kovačići",
+    "Trg Heroja",
+    "Malta",
+    "Hrasno Brdo",
+    "Željeznički",
+  ],
+  "Novi Grad": [
+    "Alipašino Polje",
+    "Otoka",
+    "Čengić Vila II",
+    "Dobrinja",
+    "Mojmilo",
+    "Švrakino Selo",
+    "Briješće",
+    "Boljakov Potok",
+    "Buća Potok",
+    "Reljevo",
+    "Rajlovac",
+    "Zabrđe",
+    "Sokolje",
+    "Nedžarići",
+    "Aerodromsko Naselje",
+    "Dobrinja I–V",
+    "Alipašino Polje A–C",
+  ],
+  Ilidža: [
+    "Ilidža centar",
+    "Stup",
+    "Lučani",
+    "Butmir",
+    "Hrasnica",
+    "Sokolović Kolonija",
+    "Otes",
+    "Pejton",
+    "Blažuj",
+    "Vrelo Bosne",
+    "Osijek",
+    "Doglodi",
+    "Rakovica",
+    "Kobiljača",
+    "Kiseljak / Ilidža",
+  ],
+  Vogošća: [
+    "Vogošća centar",
+    "Hotonj",
+    "Semizovac",
+    "Kobilja Glava",
+    "Svrake",
+    "Blagovac",
+    "Uglješići",
+    "Gora",
+    "Tihovići",
+  ],
+  Hadžići: [
+    "Hadžići centar",
+    "Tarčin",
+    "Pazarić",
+    "Binježevo",
+    "Drozgometva",
+    "Košćan",
+    "Mokrine",
+    "Zovik",
+  ],
+  Ilijaš: [
+    "Ilijaš centar",
+    "Lješevo",
+    "Misoča",
+    "Srednje",
+    "Podlugovi",
+    "Breza / Ilijaš",
+    "Malešići",
+    "Dragoradi",
+  ],
+  Trnovo: [
+    "Trnovo centar",
+    "Bjelašnica",
+    "Babin Do",
+    "Kijevo",
+    "Šabići",
+    "Dejčići",
+    "Umoljani",
+    "Lukomir",
+  ],
+};
+
+const SVA_NASELJA = Array.from(
+  new Set(Object.values(NASELJA_PO_OPCINI).flat()),
+);
+
+const FAKULTETI_SARAJEVO = [
+  "Elektrotehnički fakultet (ETF)",
+  "Prirodno-matematički fakultet (PMF)",
+  "Ekonomski fakultet (EFSA)",
+  "Pravni fakultet",
+  "Medicinski fakultet",
+  "Filozofski fakultet",
+  "Arhitektonski fakultet",
+  "Građevinski fakultet",
+  "Mašinski fakultet",
+  "Fakultet elektrotehnike (FET Tuzla / ostalo)",
+  "International Burch University (IBU)",
+  "International University of Sarajevo (IUS)",
+  "SSST",
+  "Drugi fakultet",
+];
+
+interface PraviloTagova {
+  kljucneRijeci: string[];
+  tagovi: string[];
+}
+
+const PRAVILA_TAGOVA: PraviloTagova[] = [
+  {
+    kljucneRijeci: ["etf", "elektrotehn", "elektrotehnicki", "elektrotehnički"],
+    tagovi: ["ETF", "Elektrotehnički fakultet"],
+  },
+  {
+    kljucneRijeci: ["pmf", "prirodno-matematicki", "prirodno-matematički", "matemat"],
+    tagovi: ["PMF", "matematika"],
+  },
+  {
+    kljucneRijeci: ["efsa", "ekonom"],
+    tagovi: ["EFSA", "ekonomija"],
+  },
+  {
+    kljucneRijeci: ["pravn", "pravo"],
+    tagovi: ["Pravni fakultet", "pravo"],
+  },
+  {
+    kljucneRijeci: ["medicin", "mef"],
+    tagovi: ["Medicinski fakultet", "medicina"],
+  },
+  {
+    kljucneRijeci: ["filozof"],
+    tagovi: ["Filozofski fakultet"],
+  },
+  {
+    kljucneRijeci: ["arhitek"],
+    tagovi: ["Arhitektonski fakultet"],
+  },
+  {
+    kljucneRijeci: ["gradevin", "građevin"],
+    tagovi: ["Građevinski fakultet"],
+  },
+  {
+    kljucneRijeci: ["masin", "mašin"],
+    tagovi: ["Mašinski fakultet"],
+  },
+  {
+    kljucneRijeci: ["zbirka", "zbirke"],
+    tagovi: ["zbirka"],
+  },
+  {
+    kljucneRijeci: ["skripta", "skripte"],
+    tagovi: ["skripta"],
+  },
+  {
+    kljucneRijeci: ["ispit", "ispiti", "rok", "rokovi", "kolokvij"],
+    tagovi: ["ispitni rokovi", "priprema za ispit"],
+  },
+  {
+    kljucneRijeci: ["zadaci", "zadatak", "vjezbe", "vježbe"],
+    tagovi: ["zadaci", "vježbe"],
+  },
+  {
+    kljucneRijeci: ["predavanja", "biljeske", "bilješke", "sveska"],
+    tagovi: ["predavanja", "bilješke"],
+  },
+  {
+    kljucneRijeci: ["programir", "c++", "c#", "java", "python", "algoritm", "kod"],
+    tagovi: ["programiranje", "algoritmi"],
+  },
+  {
+    kljucneRijeci: ["analiza", "integrali", "derivacij", "linearna"],
+    tagovi: ["analiza", "matematika"],
+  },
+  {
+    kljucneRijeci: ["statistik", "vjerovatnoc", "vjerovatnoć"],
+    tagovi: ["statistika", "vjerovatnoća"],
+  },
+];
 
 interface OdabranaSlika {
   id: string;
@@ -18,6 +260,18 @@ interface OdabranaSlika {
 export default function DodajOglasPage() {
   const [loading, setLoading] = useState(false);
   const [tipOglasa, setTipOglasa] = useState("");
+  const [opcina, setOpcina] = useState("");
+  const [adresa, setAdresa] = useState("");
+  const [prikaziPrijedloge, setPrikaziPrijedloge] = useState(false);
+  const [aktivniIndeks, setAktivniIndeks] = useState(-1);
+
+  // Polja za skripte / materijale (bez izmjena u bazi)
+  const [naslovVrijednost, setNaslovVrijednost] = useState("");
+  const [opisVrijednost, setOpisVrijednost] = useState("");
+  const [fakultet, setFakultet] = useState("");
+  const [odabraniTagovi, setOdabraniTagovi] = useState<string[]>([]);
+  const [noviTag, setNoviTag] = useState("");
+
   const [slike, setSlike] = useState<OdabranaSlika[]>([]);
   const [jePremium, setJePremium] = useState(false);
   const [jeFirma, setJeFirma] = useState(false);
@@ -32,6 +286,7 @@ export default function DodajOglasPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const slikeRef = useRef<OdabranaSlika[]>([]);
+  const adresaBoxRef = useRef<HTMLDivElement>(null);
 
   const [toast, setToast] = useState<{
     message: string;
@@ -40,6 +295,59 @@ export default function DodajOglasPage() {
 
   const supabase = createClient();
   const router = useRouter();
+
+  const ponudjeniPrijedlozi = useMemo(() => {
+    const baza = opcina ? NASELJA_PO_OPCINI[opcina] || [] : SVA_NASELJA;
+    const upit = adresa.trim().toLowerCase();
+
+    if (!upit) return baza.slice(0, 8);
+
+    return baza
+      .filter((item) => item.toLowerCase().includes(upit))
+      .slice(0, 8);
+  }, [opcina, adresa]);
+
+  const ponudjeniTagovi = useMemo(() => {
+    const tekst = `${naslovVrijednost} ${opisVrijednost} ${fakultet}`.toLowerCase();
+    const pogodjeni: string[] = [];
+
+    for (const pravilo of PRAVILA_TAGOVA) {
+      const poklapaSe = pravilo.kljucneRijeci.some((kljuc) =>
+        tekst.includes(kljuc),
+      );
+      if (poklapaSe) {
+        for (const t of pravilo.tagovi) {
+          if (!pogodjeni.includes(t)) pogodjeni.push(t);
+        }
+      }
+    }
+
+    if (fakultet && fakultet !== "Drugi fakultet") {
+      const kratkiNaziv = fakultet.split(" (")[0];
+      if (kratkiNaziv && !pogodjeni.includes(kratkiNaziv)) {
+        pogodjeni.unshift(kratkiNaziv);
+      }
+    }
+
+    return pogodjeni.slice(0, 10);
+  }, [naslovVrijednost, opisVrijednost, fakultet]);
+
+  useEffect(() => {
+    setAktivniIndeks(-1);
+  }, [ponudjeniPrijedlozi]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        adresaBoxRef.current &&
+        !adresaBoxRef.current.contains(event.target as Node)
+      ) {
+        setPrikaziPrijedloge(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     slikeRef.current = slike;
@@ -73,6 +381,25 @@ export default function DodajOglasPage() {
   }, [supabase]);
 
   const podrzavaViseSlika = tipOglasa === "skripte" || tipOglasa === "stanovi";
+
+  const toggleTag = (tag: string) => {
+    const cistTag = tag.trim();
+    if (!cistTag) return;
+    setOdabraniTagovi((prev) =>
+      prev.some((t) => t.toLowerCase() === cistTag.toLowerCase())
+        ? prev.filter((t) => t.toLowerCase() !== cistTag.toLowerCase())
+        : [...prev, cistTag],
+    );
+  };
+
+  const handleDodajCustomTag = () => {
+    const cistTag = noviTag.trim().replace(/^#+/, "");
+    if (!cistTag) return;
+    if (!odabraniTagovi.some((t) => t.toLowerCase() === cistTag.toLowerCase())) {
+      setOdabraniTagovi((prev) => [...prev, cistTag]);
+    }
+    setNoviTag("");
+  };
 
   const handleDodajSlike = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -147,28 +474,65 @@ export default function DodajOglasPage() {
     });
   };
 
+  const handleAdresaKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!prikaziPrijedloge || ponudjeniPrijedlozi.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setAktivniIndeks((prev) =>
+        prev < ponudjeniPrijedlozi.length - 1 ? prev + 1 : 0,
+      );
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setAktivniIndeks((prev) =>
+        prev > 0 ? prev - 1 : ponudjeniPrijedlozi.length - 1,
+      );
+    } else if (e.key === "Enter" && aktivniIndeks >= 0) {
+      e.preventDefault();
+      setAdresa(ponudjeniPrijedlozi[aktivniIndeks]);
+      setPrikaziPrijedloge(false);
+    } else if (e.key === "Escape") {
+      setPrikaziPrijedloge(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (!opcina) {
+      setToast({
+        message: "Molimo izaberi općinu u Sarajevu.",
+        type: "error",
+      });
+      return;
+    }
+
     setLoading(true);
 
-    const form = e.currentTarget;
-    const naslov = (form.elements.namedItem("naslov") as HTMLInputElement)
-      .value;
-    const lokacijaInput = (
-      form.elements.namedItem("lokacija") as HTMLInputElement
-    ).value;
-    const predmetElement = form.elements.namedItem(
-      "predmet",
+    const naslov = naslovVrijednost.trim();
+    const cistaAdresa = adresa.trim();
+    const lokacija = cistaAdresa
+      ? `${opcina}, Sarajevo — ${cistaAdresa}`
+      : `${opcina}, Sarajevo`;
+
+    let opis = opisVrijednost;
+
+    if (tipOglasa === "skripte") {
+      const dodatniRedovi: string[] = [];
+      if (fakultet) {
+        dodatniRedovi.push(`Fakultet: ${fakultet}`);
+      }
+      if (odabraniTagovi.length > 0) {
+        dodatniRedovi.push(`Tagovi: ${odabraniTagovi.join(", ")}`);
+      }
+      if (dodatniRedovi.length > 0) {
+        opis = `${opis}\n\n${dodatniRedovi.join("\n")}`;
+      }
+    }
+
+    const cijenaElement = e.currentTarget.elements.namedItem(
+      "cijena",
     ) as HTMLInputElement | null;
-    const predmet = predmetElement?.value?.trim() || "";
-    const lokacija =
-      tipOglasa === "skripte" && predmet
-        ? `${lokacijaInput} (${predmet})`
-        : lokacijaInput;
-
-    let opis = (form.elements.namedItem("opis") as HTMLTextAreaElement).value;
-
-    const cijenaElement = form.elements.namedItem("cijena") as HTMLInputElement | null;
     const cijenaRaw = cijenaElement?.value?.trim();
     const cijena =
       cijenaRaw !== undefined && cijenaRaw !== "" ? parseFloat(cijenaRaw) : null;
@@ -235,7 +599,7 @@ Sati rada dnevno: ${satiDnevno}h
         naslov: naslov,
         opis: opis,
         lokacija: lokacija,
-        grad: lokacijaInput,
+        grad: "Sarajevo",
         tip: tipOglasaDB,
         cijena: cijena,
         status: "aktivan",
@@ -441,7 +805,13 @@ Sati rada dnevno: ${satiDnevno}h
               <input
                 name="naslov"
                 type="text"
-                placeholder="npr. Tražimo junior frontend developera"
+                value={naslovVrijednost}
+                onChange={(e) => setNaslovVrijednost(e.target.value)}
+                placeholder={
+                  tipOglasa === "skripte"
+                    ? "npr. ETF zbirka zadataka — Analiza 2"
+                    : "npr. Tražimo junior frontend developera"
+                }
                 required
                 style={{
                   width: "100%",
@@ -470,6 +840,8 @@ Sati rada dnevno: ${satiDnevno}h
               </label>
               <textarea
                 name="opis"
+                value={opisVrijednost}
+                onChange={(e) => setOpisVrijednost(e.target.value)}
                 placeholder="Opiši detaljnije..."
                 required
                 style={{
@@ -487,8 +859,13 @@ Sati rada dnevno: ${satiDnevno}h
               />
             </div>
 
+            {/* LOKACIJA: GRAD SARAJEVO + OBAVEZNA OPĆINA + AUTOCOMPLETE NASELJE/ADRESA */}
             <div
-              style={{ display: "flex", flexDirection: "column", gap: "8px" }}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
             >
               <label
                 style={{
@@ -497,24 +874,157 @@ Sati rada dnevno: ${satiDnevno}h
                   fontWeight: "500",
                 }}
               >
-                {tipOglasa === "poslovi" ? "Lokacija firme" : "Lokacija"}
+                {tipOglasa === "poslovi" ? "Lokacija firme" : "Lokacija"} *
               </label>
-              <input
-                name="lokacija"
-                type="text"
-                placeholder="npr. Sarajevo"
-                required
+              <div
                 style={{
-                  width: "100%",
-                  background: "rgba(255, 255, 255, 0.05)",
-                  border: "1px solid rgba(255, 255, 255, 0.1)",
-                  padding: "14px 16px",
-                  borderRadius: "12px",
-                  color: "white",
-                  fontSize: "15px",
-                  outline: "none",
+                  display: "flex",
+                  gap: "12px",
+                  flexWrap: "wrap",
                 }}
-              />
+              >
+                <div
+                  style={{
+                    flex: "1 1 180px",
+                    background: "rgba(255, 255, 255, 0.03)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    padding: "14px 16px",
+                    borderRadius: "12px",
+                    color: "var(--text-gray)",
+                    fontSize: "15px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    userSelect: "none",
+                  }}
+                >
+                  <i
+                    className="fa-solid fa-location-dot"
+                    style={{ color: "var(--primary-orange)" }}
+                  ></i>
+                  <span>Sarajevo</span>
+                </div>
+
+                <select
+                  name="opcina"
+                  value={opcina}
+                  onChange={(e) => {
+                    setOpcina(e.target.value);
+                    setAdresa("");
+                  }}
+                  required
+                  style={{
+                    flex: "2 1 240px",
+                    background: "rgba(255, 255, 255, 0.05)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    padding: "14px 16px",
+                    borderRadius: "12px",
+                    color: opcina ? "white" : "var(--text-gray)",
+                    fontSize: "15px",
+                    outline: "none",
+                    cursor: "pointer",
+                  }}
+                >
+                  <option value="" disabled>
+                    Izaberi općinu...
+                  </option>
+                  {OPCINE_SARAJEVO.map((nazivOpcine) => (
+                    <option
+                      key={nazivOpcine}
+                      value={nazivOpcine}
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      {nazivOpcine}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div ref={adresaBoxRef} style={{ position: "relative" }}>
+                <input
+                  name="adresa"
+                  type="text"
+                  autoComplete="off"
+                  value={adresa}
+                  onFocus={() => setPrikaziPrijedloge(true)}
+                  onKeyDown={handleAdresaKeyDown}
+                  onChange={(e) => {
+                    setAdresa(e.target.value);
+                    setPrikaziPrijedloge(true);
+                  }}
+                  placeholder={
+                    opcina
+                      ? `Naselje ili ulica u općini ${opcina} (opciono)`
+                      : "Naselje ili ulica (opciono, npr. Soukbunar, Grbavica)"
+                  }
+                  style={{
+                    width: "100%",
+                    background: "rgba(255, 255, 255, 0.05)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    padding: "14px 16px",
+                    borderRadius: "12px",
+                    color: "white",
+                    fontSize: "15px",
+                    outline: "none",
+                  }}
+                />
+
+                {prikaziPrijedloge && ponudjeniPrijedlozi.length > 0 && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "calc(100% + 6px)",
+                      left: 0,
+                      right: 0,
+                      background: "#151629",
+                      border: "1px solid rgba(255, 255, 255, 0.14)",
+                      borderRadius: "12px",
+                      overflow: "hidden",
+                      zIndex: 25,
+                      boxShadow: "0 12px 30px rgba(0, 0, 0, 0.45)",
+                    }}
+                  >
+                    {ponudjeniPrijedlozi.map((prijedlog, idx) => (
+                      <button
+                        key={prijedlog}
+                        type="button"
+                        onMouseEnter={() => setAktivniIndeks(idx)}
+                        onClick={() => {
+                          setAdresa(prijedlog);
+                          setPrikaziPrijedloge(false);
+                        }}
+                        style={{
+                          width: "100%",
+                          padding: "11px 16px",
+                          background:
+                            idx === aktivniIndeks
+                              ? "rgba(255, 87, 34, 0.18)"
+                              : "transparent",
+                          border: "none",
+                          borderBottom:
+                            "1px solid rgba(255, 255, 255, 0.05)",
+                          color: "white",
+                          fontSize: "14px",
+                          textAlign: "left",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <i
+                          className="fa-solid fa-location-crosshairs"
+                          style={{
+                            color: "var(--primary-orange)",
+                            fontSize: "12px",
+                          }}
+                        ></i>
+                        <span>{prijedlog}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {tipOglasa === "poslovi" && (
@@ -851,23 +1361,203 @@ Sati rada dnevno: ${satiDnevno}h
                       fontWeight: "500",
                     }}
                   >
-                    Fakultet / Predmet
+                    Fakultet
                   </label>
-                  <input
-                    name="predmet"
-                    type="text"
-                    placeholder="npr. ETF, Analiza 2"
+                  <select
+                    value={fakultet}
+                    onChange={(e) => setFakultet(e.target.value)}
                     style={{
                       width: "100%",
                       background: "rgba(255, 255, 255, 0.05)",
                       border: "1px solid rgba(255, 255, 255, 0.1)",
                       padding: "14px 16px",
                       borderRadius: "12px",
-                      color: "white",
+                      color: fakultet ? "white" : "var(--text-gray)",
                       fontSize: "15px",
                       outline: "none",
+                      cursor: "pointer",
                     }}
-                  />
+                  >
+                    <option value="">Izaberi fakultet (opciono)...</option>
+                    {FAKULTETI_SARAJEVO.map((nazivFakulteta) => (
+                      <option
+                        key={nazivFakulteta}
+                        value={nazivFakulteta}
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        {nazivFakulteta}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* AUTOMATSKI PONUĐENI I ODABRANI TAGOVI */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                    background: "rgba(255, 255, 255, 0.03)",
+                    padding: "15px",
+                    borderRadius: "12px",
+                    border: "1px solid rgba(255, 255, 255, 0.07)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "8px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <label
+                      style={{
+                        fontSize: "14px",
+                        color: "var(--text-gray)",
+                        fontWeight: "500",
+                      }}
+                    >
+                      Tagovi (automatski ponuđeni na osnovu unosa)
+                    </label>
+                    <span style={{ fontSize: "11px", color: "var(--text-gray)" }}>
+                      Klikni za izbor
+                    </span>
+                  </div>
+
+                  {ponudjeniTagovi.length > 0 ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                      }}
+                    >
+                      {ponudjeniTagovi.map((tag) => {
+                        const aktivan = odabraniTagovi.some(
+                          (t) => t.toLowerCase() === tag.toLowerCase(),
+                        );
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleTag(tag)}
+                            style={{
+                              padding: "6px 12px",
+                              borderRadius: "999px",
+                              fontSize: "12px",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              border: aktivan
+                                ? "1px solid var(--primary-orange)"
+                                : "1px solid rgba(255, 255, 255, 0.14)",
+                              background: aktivan
+                                ? "rgba(255, 87, 34, 0.22)"
+                                : "rgba(255, 255, 255, 0.04)",
+                              color: aktivan ? "#FF9E7D" : "white",
+                              transition: "all 0.15s ease",
+                            }}
+                          >
+                            {aktivan ? "✓ " : "+ "}
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p style={{ fontSize: "12px", color: "var(--text-gray)", margin: 0 }}>
+                      Upiši naziv, opis ili izaberi fakultet (npr. „ETF zbirka“) pa će se tagovi pojaviti ovdje.
+                    </p>
+                  )}
+
+                  <div style={{ display: "flex", gap: "8px", marginTop: "2px" }}>
+                    <input
+                      type="text"
+                      value={noviTag}
+                      onChange={(e) => setNoviTag(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleDodajCustomTag();
+                        }
+                      }}
+                      placeholder="Dodaj svoj tag (npr. analiza 2)..."
+                      style={{
+                        flex: 1,
+                        background: "rgba(255, 255, 255, 0.05)",
+                        border: "1px solid rgba(255, 255, 255, 0.1)",
+                        padding: "10px 12px",
+                        borderRadius: "10px",
+                        color: "white",
+                        fontSize: "13px",
+                        outline: "none",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleDodajCustomTag}
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: "10px",
+                        border: "1px solid rgba(255, 255, 255, 0.14)",
+                        background: "rgba(255, 255, 255, 0.08)",
+                        color: "white",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Dodaj
+                    </button>
+                  </div>
+
+                  {odabraniTagovi.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "6px",
+                        marginTop: "4px",
+                      }}
+                    >
+                      {odabraniTagovi.map((tag) => (
+                        <span
+                          key={tag}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "4px 10px",
+                            borderRadius: "999px",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            background: "rgba(255, 87, 34, 0.16)",
+                            border: "1px solid rgba(255, 87, 34, 0.45)",
+                            color: "white",
+                          }}
+                        >
+                          #{tag}
+                          <button
+                            type="button"
+                            onClick={() => toggleTag(tag)}
+                            aria-label={`Ukloni tag ${tag}`}
+                            style={{
+                              background: "transparent",
+                              border: "none",
+                              color: "white",
+                              cursor: "pointer",
+                              padding: 0,
+                              fontSize: "12px",
+                              lineHeight: 1,
+                            }}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -941,7 +1631,9 @@ Sati rada dnevno: ${satiDnevno}h
                     fontWeight: "500",
                   }}
                 >
-                  {podrzavaViseSlika ? "Slike (Opciono, više slika)" : "Slika (Opciono)"}
+                  {podrzavaViseSlika
+                    ? "Slike (Opciono, više slika)"
+                    : "Slika (Opciono)"}
                 </label>
                 {podrzavaViseSlika && (
                   <span
@@ -1004,7 +1696,8 @@ Sati rada dnevno: ${satiDnevno}h
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))",
+                    gridTemplateColumns:
+                      "repeat(auto-fill, minmax(110px, 1fr))",
                     gap: "12px",
                     marginTop: "6px",
                   }}
