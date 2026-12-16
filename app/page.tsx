@@ -4,23 +4,62 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase";
+import { openAuthModal } from "./Header";
 
 export default function Home() {
   const router = useRouter();
   const [pretraga, setPretraga] = useState("");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [user, setUser] = useState<any>(null);
+  const [korisnikId, setKorisnikId] = useState<number | string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [najnovijiOglasi, setNajnovijiOglasi] = useState<any[]>([]);
   const [premiumIds, setPremiumIds] = useState<Set<number>>(new Set());
+  const [sacuvaniIds, setSacuvaniIds] = useState<Set<number>>(new Set());
   const [supabase] = useState(() => createClient());
 
   useEffect(() => {
-    const checkUser = async () => {
+    const checkUserAndSaved = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      setUser(session?.user || null);
+      const currentUser = session?.user || null;
+      setUser(currentUser);
+
+      if (!currentUser) {
+        setKorisnikId(null);
+        setSacuvaniIds(new Set());
+        return;
+      }
+
+      const { data: profil } = await supabase
+        .from("korisnici")
+        .select("id")
+        .eq("auth_user_id", currentUser.id)
+        .maybeSingle();
+
+      if (!profil?.id) {
+        setKorisnikId(null);
+        setSacuvaniIds(new Set());
+        return;
+      }
+
+      setKorisnikId(profil.id);
+
+      const { data: sacuvaniData } = await supabase
+        .from("sacuvani_oglasi")
+        .select("oglas_id")
+        .eq("korisnik_id", profil.id);
+
+      if (sacuvaniData) {
+        setSacuvaniIds(
+          new Set<number>(
+            sacuvaniData
+              .map((row) => Number(row.oglas_id))
+              .filter((val) => !Number.isNaN(val)),
+          ),
+        );
+      }
     };
 
     const fetchOglasi = async () => {
@@ -52,9 +91,75 @@ export default function Home() {
       }
     };
 
-    checkUser();
+    checkUserAndSaved();
     fetchOglasi();
   }, [supabase]);
+
+  const handleToggleSacuvaj = async (
+    e: React.MouseEvent<HTMLButtonElement>,
+    oglasId: number,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    let aktivniKorisnikId = korisnikId;
+    if (!aktivniKorisnikId) {
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser();
+
+      if (!authUser) {
+        openAuthModal({
+          tab: "login",
+          message: "Prijavi se ili napravi nalog da sačuvaš oglas.",
+        });
+        return;
+      }
+
+      setUser(authUser);
+
+      const { data: profil } = await supabase
+        .from("korisnici")
+        .select("id")
+        .eq("auth_user_id", authUser.id)
+        .maybeSingle();
+
+      if (!profil?.id) return;
+      aktivniKorisnikId = profil.id;
+      setKorisnikId(profil.id);
+    }
+
+    const vecSacuvan = sacuvaniIds.has(oglasId);
+    const sljedeciSet = new Set(sacuvaniIds);
+
+    if (vecSacuvan) {
+      sljedeciSet.delete(oglasId);
+      setSacuvaniIds(sljedeciSet);
+
+      const { error } = await supabase
+        .from("sacuvani_oglasi")
+        .delete()
+        .eq("korisnik_id", aktivniKorisnikId)
+        .eq("oglas_id", oglasId);
+
+      if (error) {
+        setSacuvaniIds(sacuvaniIds);
+        console.error("Greška pri uklanjanju sačuvanog oglasa:", error.message);
+      }
+    } else {
+      sljedeciSet.add(oglasId);
+      setSacuvaniIds(sljedeciSet);
+
+      const { error } = await supabase
+        .from("sacuvani_oglasi")
+        .insert({ korisnik_id: aktivniKorisnikId, oglas_id: oglasId });
+
+      if (error && error.code !== "23505") {
+        setSacuvaniIds(sacuvaniIds);
+        console.error("Greška pri čuvanju oglasa:", error.message);
+      }
+    }
+  };
 
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -152,6 +257,7 @@ export default function Home() {
           <div className="listings-grid">
             {najnovijiOglasi.map((oglas) => {
               const jePrem = premiumIds.has(oglas.id);
+              const jeSacuvan = sacuvaniIds.has(oglas.id);
               return (
                 <Link
                   key={oglas.id}
@@ -213,9 +319,37 @@ export default function Home() {
                         }`}
                       ></i>
                     </div>
-                    <div className="card-action">
-                      <i className="fa-regular fa-heart"></i>
-                    </div>
+                   <button
+  type="button"
+  className="card-action"
+  onClick={(e) => handleToggleSacuvaj(e, oglas.id)}
+  aria-label={
+    jeSacuvan ? "Ukloni iz sačuvanih" : "Sačuvaj oglas"
+  }
+  style={{
+    background: "transparent",
+    border: "none",
+    boxShadow: "none",
+    padding: 0,
+    width: "auto",
+    height: "auto",
+    borderRadius: 0,
+    cursor: "pointer",
+    color: jeSacuvan ? "var(--primary-orange)" : "var(--text-gray)",
+  }}
+>
+  <i
+    className={
+      jeSacuvan
+        ? "fa-solid fa-heart"
+        : "fa-regular fa-heart"
+    }
+    style={{
+      fontSize: "18px",
+      color: jeSacuvan ? "var(--primary-orange)" : "currentColor",
+    }}
+  ></i>
+</button>
                   </div>
                   <div className="card-body">
                     <h3 style={jePrem ? { color: "#FFD700" } : undefined}>
