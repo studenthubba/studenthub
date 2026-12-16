@@ -265,7 +265,6 @@ export default function DodajOglasPage() {
   const [prikaziPrijedloge, setPrikaziPrijedloge] = useState(false);
   const [aktivniIndeks, setAktivniIndeks] = useState(-1);
 
-  // Polja za skripte / materijale (bez izmjena u bazi)
   const [naslovVrijednost, setNaslovVrijednost] = useState("");
   const [opisVrijednost, setOpisVrijednost] = useState("");
   const [fakultet, setFakultet] = useState("");
@@ -277,7 +276,6 @@ export default function DodajOglasPage() {
   const [jeFirma, setJeFirma] = useState(false);
   const [loadingUloga, setLoadingUloga] = useState(true);
 
-  // Dodatna polja za posao
   const [nivoIskustva, setNivoIskustva] = useState("bilo_ko");
   const [vrstaAngazmana, setVrstaAngazmana] = useState("honorarno");
   const [jeRemote, setJeRemote] = useState(false);
@@ -381,6 +379,19 @@ export default function DodajOglasPage() {
   }, [supabase]);
 
   const podrzavaViseSlika = tipOglasa === "skripte" || tipOglasa === "stanovi";
+
+  const naslovPlaceholder = useMemo(() => {
+    if (tipOglasa === "poslovi") {
+      return "npr. Tražimo junior frontend developera";
+    }
+    if (tipOglasa === "skripte") {
+      return "npr. ETF zbirka zadataka — Analiza 2";
+    }
+    if (tipOglasa === "stanovi") {
+      return "npr. Jednosoban stan na Grbavici";
+    }
+    return "npr. Skripta, zbirka ili stan...";
+  }, [tipOglasa]);
 
   const toggleTag = (tag: string) => {
     const cistTag = tag.trim();
@@ -498,6 +509,14 @@ export default function DodajOglasPage() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (!tipOglasa) {
+      setToast({
+        message: "Molimo izaberi kategoriju oglasa.",
+        type: "error",
+      });
+      return;
+    }
 
     if (!opcina) {
       setToast({
@@ -770,21 +789,40 @@ Sati rada dnevno: ${satiDnevno}h
                   border: "1px solid rgba(255, 255, 255, 0.1)",
                   padding: "14px 16px",
                   borderRadius: "12px",
-                  color: "white",
+                  color: tipOglasa ? "white" : "var(--text-gray)",
                   fontSize: "15px",
                   outline: "none",
                   cursor: "pointer",
                 }}
               >
-                <option value="" disabled>
+                <option
+                  value=""
+                  disabled
+                  style={{ background: "#141428", color: "#B0B0C0" }}
+                >
                   Izaberi kategoriju...
                 </option>
                 {jeFirma ? (
-                  <option value="poslovi">Posao / Praksa</option>
+                  <option
+                    value="poslovi"
+                    style={{ background: "#141428", color: "white" }}
+                  >
+                    Posao / Praksa
+                  </option>
                 ) : (
                   <>
-                    <option value="stanovi">Stan</option>
-                    <option value="skripte">Skripta / Materijal</option>
+                    <option
+                      value="stanovi"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Stan
+                    </option>
+                    <option
+                      value="skripte"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Skripta / Materijal
+                    </option>
                   </>
                 )}
               </select>
@@ -807,11 +845,7 @@ Sati rada dnevno: ${satiDnevno}h
                 type="text"
                 value={naslovVrijednost}
                 onChange={(e) => setNaslovVrijednost(e.target.value)}
-                placeholder={
-                  tipOglasa === "skripte"
-                    ? "npr. ETF zbirka zadataka — Analiza 2"
-                    : "npr. Tražimo junior frontend developera"
-                }
+                placeholder={naslovPlaceholder}
                 required
                 style={{
                   width: "100%",
@@ -859,7 +893,6 @@ Sati rada dnevno: ${satiDnevno}h
               />
             </div>
 
-            {/* LOKACIJA: GRAD SARAJEVO + OBAVEZNA OPĆINA + AUTOCOMPLETE NASELJE/ADRESA */}
             <div
               style={{
                 display: "flex",
@@ -925,7 +958,11 @@ Sati rada dnevno: ${satiDnevno}h
                     cursor: "pointer",
                   }}
                 >
-                  <option value="" disabled>
+                  <option
+                    value=""
+                    disabled
+                    style={{ background: "#141428", color: "#B0B0C0" }}
+                  >
                     Izaberi općinu...
                   </option>
                   {OPCINE_SARAJEVO.map((nazivOpcine) => (
@@ -955,7 +992,7 @@ Sati rada dnevno: ${satiDnevno}h
                   placeholder={
                     opcina
                       ? `Naselje ili ulica u općini ${opcina} (opciono)`
-                      : "Naselje ili ulica (opciono, npr. Soukbunar, Grbavica)"
+                      : "Naselje ili ulica (opciono, npr. Dobrinja, Koševo)"
                   }
                   style={{
                     width: "100%",
@@ -1061,9 +1098,24 @@ Sati rada dnevno: ${satiDnevno}h
                       cursor: "pointer",
                     }}
                   >
-                    <option value="bilo_ko">Bilo ko</option>
-                    <option value="pocetnik">Početnik</option>
-                    <option value="iskusan">Iskusan</option>
+                    <option
+                      value="bilo_ko"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Bilo ko
+                    </option>
+                    <option
+                      value="pocetnik"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Početnik
+                    </option>
+                    <option
+                      value="iskusan"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Iskusan
+                    </option>
                   </select>
                 </div>
 
@@ -1099,9 +1151,24 @@ Sati rada dnevno: ${satiDnevno}h
                       cursor: "pointer",
                     }}
                   >
-                    <option value="praksa">Praksa</option>
-                    <option value="honorarno">Honorarno</option>
-                    <option value="puno">Puno radno vrijeme</option>
+                    <option
+                      value="praksa"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Praksa
+                    </option>
+                    <option
+                      value="honorarno"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Honorarno
+                    </option>
+                    <option
+                      value="puno"
+                      style={{ background: "#141428", color: "white" }}
+                    >
+                      Puno radno vrijeme
+                    </option>
                   </select>
                 </div>
 
@@ -1186,10 +1253,30 @@ Sati rada dnevno: ${satiDnevno}h
                         cursor: "pointer",
                       }}
                     >
-                      <option value="mjesecno">Mjesečno</option>
-                      <option value="sedmicno">Sedmično</option>
-                      <option value="dnevno">Dnevno</option>
-                      <option value="po_satu">Po satu</option>
+                      <option
+                        value="mjesecno"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        Mjesečno
+                      </option>
+                      <option
+                        value="sedmicno"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        Sedmično
+                      </option>
+                      <option
+                        value="dnevno"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        Dnevno
+                      </option>
+                      <option
+                        value="po_satu"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        Po satu
+                      </option>
                     </select>
                   </div>
                   <div
@@ -1224,10 +1311,30 @@ Sati rada dnevno: ${satiDnevno}h
                         cursor: "pointer",
                       }}
                     >
-                      <option value="2">2 sata</option>
-                      <option value="4">4 sata</option>
-                      <option value="6">6 sati</option>
-                      <option value="8">8 sati</option>
+                      <option
+                        value="2"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        2 sata
+                      </option>
+                      <option
+                        value="4"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        4 sata
+                      </option>
+                      <option
+                        value="6"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        6 sati
+                      </option>
+                      <option
+                        value="8"
+                        style={{ background: "#141428", color: "white" }}
+                      >
+                        8 sati
+                      </option>
                     </select>
                   </div>
                 </div>
@@ -1378,7 +1485,12 @@ Sati rada dnevno: ${satiDnevno}h
                       cursor: "pointer",
                     }}
                   >
-                    <option value="">Izaberi fakultet (opciono)...</option>
+                    <option
+                      value=""
+                      style={{ background: "#141428", color: "#B0B0C0" }}
+                    >
+                      Izaberi fakultet (opciono)...
+                    </option>
                     {FAKULTETI_SARAJEVO.map((nazivFakulteta) => (
                       <option
                         key={nazivFakulteta}
@@ -1391,7 +1503,6 @@ Sati rada dnevno: ${satiDnevno}h
                   </select>
                 </div>
 
-                {/* AUTOMATSKI PONUĐENI I ODABRANI TAGOVI */}
                 <div
                   style={{
                     display: "flex",
@@ -1421,7 +1532,9 @@ Sati rada dnevno: ${satiDnevno}h
                     >
                       Tagovi (automatski ponuđeni na osnovu unosa)
                     </label>
-                    <span style={{ fontSize: "11px", color: "var(--text-gray)" }}>
+                    <span
+                      style={{ fontSize: "11px", color: "var(--text-gray)" }}
+                    >
                       Klikni za izbor
                     </span>
                   </div>
@@ -1466,8 +1579,15 @@ Sati rada dnevno: ${satiDnevno}h
                       })}
                     </div>
                   ) : (
-                    <p style={{ fontSize: "12px", color: "var(--text-gray)", margin: 0 }}>
-                      Upiši naziv, opis ili izaberi fakultet (npr. „ETF zbirka“) pa će se tagovi pojaviti ovdje.
+                    <p
+                      style={{
+                        fontSize: "12px",
+                        color: "var(--text-gray)",
+                        margin: 0,
+                      }}
+                    >
+                      Upiši naziv, opis ili izaberi fakultet (npr. „ETF zbirka“)
+                      pa će se tagovi pojaviti ovdje.
                     </p>
                   )}
 
