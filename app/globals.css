@@ -2,6 +2,9 @@
    1. VARIJABLE I RESET
    ========================================= */
 :root {
+  color-scheme: dark;
+  supported-color-schemes: dark;
+
   --bg-dark: #0a0a16;
   --primary-orange: #ff5722;
   --gradient-start: #ff6b35;
@@ -20,8 +23,12 @@
 }
 
 html {
+  color-scheme: dark;
+  background-color: var(--bg-dark);
+  color: var(--text-white);
   max-width: 100%;
   overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 
 * {
@@ -32,6 +39,7 @@ html {
 }
 
 body {
+  color-scheme: dark;
   background-color: var(--bg-dark);
   color: var(--text-white);
   line-height: 1.5;
@@ -39,6 +47,33 @@ body {
   position: relative;
   min-height: 100vh;
   padding-top: 80px;
+}
+
+input,
+textarea,
+select,
+button {
+  color-scheme: dark;
+}
+
+input,
+textarea,
+select {
+  color: var(--text-white);
+}
+
+a {
+  color: inherit;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #ffffff;
+  -webkit-box-shadow: 0 0 0px 1000px #141428 inset;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 /* =========================================
