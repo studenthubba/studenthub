@@ -104,13 +104,17 @@ export default function Header() {
 
     const rawFakultet = fallbackPodaci?.fakultet_id ?? meta.fakultet_id;
     const fakultetId =
-      rawFakultet !== null && rawFakultet !== undefined && String(rawFakultet).trim() !== ""
+      rawFakultet !== null &&
+      rawFakultet !== undefined &&
+      String(rawFakultet).trim() !== ""
         ? Number(rawFakultet)
         : null;
 
     const rawGodina = fallbackPodaci?.godina_studija ?? meta.godina_studija;
     const godinaStudija =
-      rawGodina !== null && rawGodina !== undefined && String(rawGodina).trim() !== ""
+      rawGodina !== null &&
+      rawGodina !== undefined &&
+      String(rawGodina).trim() !== ""
         ? Number(rawGodina)
         : null;
 
@@ -162,7 +166,8 @@ export default function Header() {
     type: "success" | "error" | "info";
   } | null>(null);
 
-  // --- STANJA ZA PROFILNI MENI I NOTIFIKACIJE ---
+  // --- STANJA ZA PROFILNI MENI, NOTIFIKACIJE I MOBILNI HAMBURGER MENI ---
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifikacije, setNotifikacije] = useState<Notifikacija[]>([]);
@@ -171,6 +176,7 @@ export default function Header() {
   const [brojUKorpi, setBrojUKorpi] = useState(0);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const modalOnCloseRef = useRef<(() => void) | null>(null);
   const isModalOpenRef = useRef(false);
   const lastAuthEventRef = useRef<{ signature: string; at: number } | null>(
@@ -239,6 +245,7 @@ export default function Header() {
   useEffect(() => {
     setNotifOpen(false);
     setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
   }, [pathname]);
 
   const closeAuthModal = (triggerCallback = true) => {
@@ -253,7 +260,6 @@ export default function Header() {
     }
   };
 
-  // Globalni event za otvaranje auth modala sa drugih stranica/komponenti
   useEffect(() => {
     const handleOpenAuthEvent = (event: Event) => {
       const customEvent = event as CustomEvent<OpenAuthModalDetail>;
@@ -276,6 +282,7 @@ export default function Header() {
       modalOnCloseRef.current = detail?.onClose ?? null;
       setAuthTab(nextTab);
       setAuthPromptMessage(nextMessage);
+      setMobileMenuOpen(false);
       isModalOpenRef.current = true;
       setIsModalOpen(true);
     };
@@ -286,19 +293,13 @@ export default function Header() {
     };
   }, []);
 
-  // Zatvaranje dropdown-a klikom van njega ili na Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        notifRef.current &&
-        !notifRef.current.contains(event.target as Node)
-      ) {
+      const target = event.target as Node;
+      if (notifRef.current && !notifRef.current.contains(target)) {
         setNotifOpen(false);
       }
-      if (
-        profileRef.current &&
-        !profileRef.current.contains(event.target as Node)
-      ) {
+      if (profileRef.current && !profileRef.current.contains(target)) {
         setProfileMenuOpen(false);
       }
     };
@@ -306,6 +307,7 @@ export default function Header() {
       if (event.key === "Escape") {
         setNotifOpen(false);
         setProfileMenuOpen(false);
+        setMobileMenuOpen(false);
         if (isModalOpenRef.current) {
           closeAuthModal(true);
         }
@@ -386,6 +388,7 @@ export default function Header() {
       setInicijal("K");
       setProfileMenuOpen(false);
       setNotifOpen(false);
+      setMobileMenuOpen(false);
       setNotifikacije([]);
       setNeprocitane(0);
     };
@@ -433,7 +436,6 @@ export default function Header() {
     };
   }, [supabase]);
 
-  // Učitavanje notifikacija i Realtime pretplata
   useEffect(() => {
     if (korisnikId === null) return;
 
@@ -481,6 +483,7 @@ export default function Header() {
   const handleLogout = async () => {
     setProfileMenuOpen(false);
     setNotifOpen(false);
+    setMobileMenuOpen(false);
     await supabase.auth.signOut();
     setUser(null);
     setUserRole(null);
@@ -539,8 +542,9 @@ export default function Header() {
     ).value;
     const ime = (form.elements.namedItem("reg-ime") as HTMLInputElement).value;
     const telefon =
-      (form.elements.namedItem("reg-telefon") as HTMLInputElement)?.value.trim() ||
-      null;
+      (
+        form.elements.namedItem("reg-telefon") as HTMLInputElement
+      )?.value.trim() || null;
     const grad = (form.elements.namedItem("reg-grad") as HTMLInputElement)
       .value;
 
@@ -625,6 +629,7 @@ export default function Header() {
     }
 
     setNotifOpen(false);
+    setMobileMenuOpen(false);
 
     if (notifikacija.target_url) {
       router.push(notifikacija.target_url);
@@ -684,6 +689,16 @@ export default function Header() {
     };
   };
 
+  const navLinks = [
+    { href: "/", label: "Početna", icon: "fa-house" },
+    { href: "/svioglasi", label: "Svi oglasi", icon: "fa-list-ul" },
+    { href: "/kolege", label: "Kolege", icon: "fa-user-group" },
+    ...(userRole !== "firma"
+      ? [{ href: "/cimeri", label: "Cimeri", icon: "fa-people-roof" }]
+      : []),
+    { href: "/forum", label: "Forum", icon: "fa-comments" },
+  ];
+
   return (
     <>
       <style jsx>{`
@@ -695,6 +710,48 @@ export default function Header() {
           to {
             opacity: 1;
             transform: translateY(0) scale(1);
+          }
+        }
+
+        .mobile-hamburger-btn {
+          display: none;
+          width: 42px;
+          height: 42px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          color: #ffffff;
+          font-size: 18px;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: all 0.18s ease;
+        }
+
+        .mobile-hamburger-btn:hover,
+        .mobile-hamburger-btn.open {
+          background: rgba(255, 87, 34, 0.2);
+          border-color: rgba(255, 87, 34, 0.48);
+          color: #ff8a65;
+        }
+
+        @media (max-width: 767px) {
+          .nav-links,
+          .desktop-nav-actions {
+            display: none !important;
+          }
+
+          .mobile-hamburger-btn {
+            display: inline-flex !important;
+          }
+        }
+
+        @media (min-width: 768px) {
+          .mobile-drawer-backdrop,
+          .mobile-drawer,
+          .mobile-hamburger-btn {
+            display: none !important;
           }
         }
 
@@ -731,13 +788,13 @@ export default function Header() {
           right: 0;
           width: 360px;
           max-width: calc(100vw - 24px);
-          background: rgba(16, 16, 34, 0.96);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
-          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(16, 16, 34, 0.86);
+          backdrop-filter: blur(24px);
+          -webkit-backdrop-filter: blur(24px);
+          border: 1px solid rgba(255, 255, 255, 0.14);
           border-radius: 20px;
           box-shadow:
-            0 24px 60px rgba(0, 0, 0, 0.58),
+            0 24px 60px rgba(0, 0, 0, 0.55),
             0 0 0 1px rgba(255, 87, 34, 0.08);
           z-index: 2000;
           overflow: hidden;
@@ -906,64 +963,163 @@ export default function Header() {
         .notif-footer {
           padding: 10px 16px;
           border-top: 1px solid rgba(255, 255, 255, 0.07);
-          background: rgba(10, 10, 22, 0.55);
+          background: rgba(10, 10, 22, 0.45);
           display: flex;
           justify-content: space-between;
           align-items: center;
           font-size: 11.5px;
           color: #b0b0c0;
         }
-
-        @media (max-width: 768px) {
-          .mobile-bottom-nav {
-            display: grid !important;
-            grid-template-columns: repeat(7, minmax(0, 1fr));
-            align-items: center;
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            background: rgba(15, 15, 30, 0.95);
-            backdrop-filter: blur(10px);
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            padding: 8px 2px;
-            z-index: 9999;
-          }
-
-          .mobile-bottom-nav .nav-item,
-          .mobile-bottom-nav > button {
-            min-width: 0;
-            overflow: hidden;
-          }
-
-          .mobile-bottom-nav span {
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 100%;
-          }
-        }
-        @media (min-width: 769px) {
-          .mobile-bottom-nav {
-            display: none !important;
-          }
-        }
       `}</style>
 
       <style jsx global>{`
+        .mobile-drawer-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(6, 6, 16, 0.58);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          z-index: 10010;
+          opacity: 0;
+          visibility: hidden;
+          transition: opacity 0.2s ease, visibility 0.2s ease;
+        }
+
+        .mobile-drawer-backdrop.open {
+          opacity: 1;
+          visibility: visible;
+        }
+
+        .mobile-drawer {
+          position: fixed;
+          top: 0;
+          right: 0;
+          width: 304px;
+          max-width: 86vw;
+          height: 100dvh;
+          background: rgba(14, 14, 30, 0.82);
+          backdrop-filter: blur(18px) saturate(135%);
+          -webkit-backdrop-filter: blur(18px) saturate(135%);
+          border-left: 1px solid rgba(255, 255, 255, 0.14);
+          box-shadow:
+            -16px 0 48px rgba(0, 0, 0, 0.58),
+            inset 1px 0 0 rgba(255, 255, 255, 0.06);
+          z-index: 10020;
+          padding: 18px 16px 28px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          overflow-y: auto;
+          transform: translateX(100%);
+          transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .mobile-drawer.open {
+          transform: translateX(0);
+        }
+
+        .mobile-drawer-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding-bottom: 14px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .mobile-drawer-close {
+          width: 36px;
+          height: 36px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          font-size: 16px;
+        }
+
+        .mobile-drawer-section-label {
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: rgba(205, 205, 224, 0.72);
+          padding: 6px 8px 2px;
+        }
+
+        .mobile-drawer-nav {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .mobile-drawer a.mobile-drawer-link,
+        .mobile-drawer a.mobile-drawer-link:visited {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 11px 12px;
+          border-radius: 12px;
+          color: #f3f4f6 !important;
+          text-decoration: none !important;
+          font-size: 14.5px;
+          font-weight: 500;
+          line-height: 1.25;
+          transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .mobile-drawer a.mobile-drawer-link i {
+          width: 18px;
+          text-align: center;
+          color: #ff7043;
+          flex-shrink: 0;
+        }
+
+        .mobile-drawer a.mobile-drawer-link:hover,
+        .mobile-drawer a.mobile-drawer-link.active {
+          background: rgba(255, 87, 34, 0.18);
+          color: #ffffff !important;
+        }
+
+        .mobile-drawer-badge {
+          margin-left: auto;
+          background: #ff5722;
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 700;
+          padding: 2px 8px;
+          border-radius: 999px;
+        }
+
+        .mobile-drawer-divider {
+          height: 1px;
+          background: rgba(255, 255, 255, 0.1);
+          margin: 4px 0;
+        }
+
+        .mobile-drawer-auth {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          margin-top: auto;
+          padding-top: 12px;
+        }
+
         .profile-dropdown {
           position: absolute;
           top: 52px;
           right: 0;
           width: 232px;
-          background: rgba(16, 16, 34, 0.96);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
-          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(16, 16, 34, 0.84);
+          backdrop-filter: blur(24px) saturate(140%);
+          -webkit-backdrop-filter: blur(24px) saturate(140%);
+          border: 1px solid rgba(255, 255, 255, 0.14);
           border-radius: 16px;
           padding: 6px;
           box-shadow:
-            0 20px 50px rgba(0, 0, 0, 0.6),
+            0 20px 50px rgba(0, 0, 0, 0.55),
             0 0 0 1px rgba(255, 87, 34, 0.12);
           z-index: 2000;
           display: flex;
@@ -1014,7 +1170,7 @@ export default function Header() {
         }
 
         .profile-dropdown a.profile-dropdown-link:hover {
-          background: rgba(255, 87, 34, 0.15);
+          background: rgba(255, 87, 34, 0.16);
           color: #ffffff;
           text-decoration: none;
         }
@@ -1066,56 +1222,45 @@ export default function Header() {
       <nav
         className="top-nav"
         style={{
-          position: "sticky",
+          position: "fixed",
           top: 0,
-          zIndex: 1000,
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          background: "rgba(15, 15, 30, 0.75)",
-          borderBottom: "1px solid rgba(255, 255, 255, 0.05)",
+          left: 0,
+          width: "100%",
+          zIndex: 9990,
+          display: "block",
+          backdropFilter: "blur(22px) saturate(135%)",
+          WebkitBackdropFilter: "blur(22px) saturate(135%)",
+          background: "rgba(14, 14, 30, 0.58)",
+          borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
         }}
       >
         <div className="nav-container">
-          <div className="logo-area">
+          <Link
+            href="/"
+            className="logo-area"
+            style={{ textDecoration: "none", color: "inherit" }}
+          >
             <div className="logo-icon">
               <i className="fa-solid fa-graduation-cap"></i>
             </div>
             <div className="logo-text">
               <h1>StudentHub</h1>
             </div>
-          </div>
+          </Link>
+
           <div className="nav-links">
-            <Link href="/" className={pathname === "/" ? "active" : ""}>
-              Početna
-            </Link>
-            <Link
-              href="/svioglasi"
-              className={pathname === "/svioglasi" ? "active" : ""}
-            >
-              Svi oglasi
-            </Link>
-            <Link
-              href="/kolege"
-              className={pathname === "/kolege" ? "active" : ""}
-            >
-              Kolege
-            </Link>
-            {userRole !== "firma" && (
+            {navLinks.map((item) => (
               <Link
-                href="/cimeri"
-                className={pathname === "/cimeri" ? "active" : ""}
+                key={item.href}
+                href={item.href}
+                className={pathname === item.href ? "active" : ""}
               >
-                Cimeri
+                {item.label}
               </Link>
-            )}
-            <Link
-              href="/forum"
-              className={pathname === "/forum" ? "active" : ""}
-            >
-              Forum
-            </Link>
+            ))}
           </div>
-          <div className="nav-actions">
+
+          <div className="nav-actions desktop-nav-actions">
             {!user ? (
               <>
                 <button
@@ -1438,247 +1583,237 @@ export default function Header() {
               </>
             )}
           </div>
+
+          <button
+            type="button"
+            className={`mobile-hamburger-btn ${mobileMenuOpen ? "open" : ""}`}
+            aria-label={mobileMenuOpen ? "Zatvori meni" : "Otvori meni"}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+          >
+            <i
+              className={`fa-solid ${mobileMenuOpen ? "fa-xmark" : "fa-bars"}`}
+            ></i>
+          </button>
         </div>
       </nav>
 
-      {/* MOBILNA DONJA NAVIGACIJA */}
-      <nav className="mobile-bottom-nav">
-        <Link
-          href="/"
-          className={`nav-item ${pathname === "/" ? "active" : ""}`}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "3px",
-            color: pathname === "/" ? "var(--primary-orange)" : "#B0B0C0",
-            textDecoration: "none",
-            fontSize: "9.5px",
-          }}
-        >
-          <i className="fa-solid fa-house" style={{ fontSize: "17px" }}></i>
-          <span>Početna</span>
-        </Link>
+      {/* MOBILNI DRAWER MENI (3 CRTICE) */}
+      <div
+        className={`mobile-drawer-backdrop ${mobileMenuOpen ? "open" : ""}`}
+        onClick={() => setMobileMenuOpen(false)}
+      />
 
-        <Link
-          href="/svioglasi"
-          className={`nav-item ${pathname === "/svioglasi" ? "active" : ""}`}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "3px",
-            color:
-              pathname === "/svioglasi" ? "var(--primary-orange)" : "#B0B0C0",
-            textDecoration: "none",
-            fontSize: "9.5px",
-          }}
-        >
-          <i className="fa-solid fa-list-ul" style={{ fontSize: "17px" }}></i>
-          <span>Oglasi</span>
-        </Link>
-
-        <Link
-          href="/kolege"
-          className={`nav-item ${pathname === "/kolege" ? "active" : ""}`}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "3px",
-            color: pathname === "/kolege" ? "var(--primary-orange)" : "#B0B0C0",
-            textDecoration: "none",
-            fontSize: "9.5px",
-          }}
-        >
-          <i
-            className="fa-solid fa-user-group"
-            style={{ fontSize: "17px" }}
-          ></i>
-          <span>Kolege</span>
-        </Link>
-
-        {user ? (
-          <Link
-            href="/dodaj"
-            className={`nav-item ${pathname === "/dodaj" ? "active" : ""}`}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              textDecoration: "none",
-              marginTop: "-20px",
-            }}
-          >
+      <aside
+        ref={mobileDrawerRef}
+        className={`mobile-drawer ${mobileMenuOpen ? "open" : ""}`}
+        aria-label="Mobilna navigacija"
+      >
+        <div className="mobile-drawer-top">
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <div
-              style={{
-                background: "var(--primary-orange)",
-                width: "46px",
-                height: "46px",
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: "0 4px 15px rgba(255, 87, 34, 0.4)",
-                border: "4px solid #0a0a16",
-              }}
+              className="logo-icon"
+              style={{ width: "34px", height: "34px", fontSize: "16px" }}
             >
-              <i
-                className="fa-solid fa-plus"
-                style={{ color: "white", fontSize: "18px" }}
-              ></i>
+              <i className="fa-solid fa-graduation-cap"></i>
             </div>
-            <span
-              style={{
-                color:
-                  pathname === "/dodaj" ? "var(--primary-orange)" : "#B0B0C0",
-                fontSize: "9.5px",
-                marginTop: "3px",
-              }}
-            >
-              Dodaj
+            <span style={{ fontWeight: 700, fontSize: "17px", color: "#fff" }}>
+              StudentHub
             </span>
-          </Link>
-        ) : (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              opacity: 0.3,
-              marginTop: "-20px",
-            }}
-          >
-            <div
-              style={{
-                background: "#B0B0C0",
-                width: "46px",
-                height: "46px",
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                border: "4px solid #0a0a16",
-              }}
-            >
-              <i
-                className="fa-solid fa-plus"
-                style={{ color: "white", fontSize: "18px" }}
-              ></i>
-            </div>
-            <span style={{ fontSize: "9.5px", marginTop: "3px" }}>Dodaj</span>
           </div>
-        )}
-
-        <Link
-          href="/korpa"
-          className={`nav-item ${pathname === "/korpa" ? "active" : ""}`}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "3px",
-            color: pathname === "/korpa" ? "var(--primary-orange)" : "#B0B0C0",
-            textDecoration: "none",
-            fontSize: "9.5px",
-            position: "relative",
-          }}
-        >
-          <span style={{ position: "relative", display: "inline-flex" }}>
-            <i
-              className="fa-solid fa-cart-shopping"
-              style={{ fontSize: "17px" }}
-            ></i>
-            <span
-              style={{
-                position: "absolute",
-                top: "-6px",
-                right: "-10px",
-                background: "var(--primary-orange, #ff5722)",
-                color: "white",
-                fontSize: "9px",
-                fontWeight: "bold",
-                borderRadius: "999px",
-                minWidth: "14px",
-                height: "14px",
-                padding: "0 3px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {brojUKorpi}
-            </span>
-          </span>
-          <span>Korpa</span>
-        </Link>
-
-        <Link
-          href="/poruke"
-          className={`nav-item ${pathname === "/poruke" ? "active" : ""}`}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "3px",
-            color: pathname === "/poruke" ? "var(--primary-orange)" : "#B0B0C0",
-            textDecoration: "none",
-            fontSize: "9.5px",
-          }}
-        >
-          <i
-            className="fa-solid fa-comment-dots"
-            style={{ fontSize: "17px" }}
-          ></i>
-          <span>Poruke</span>
-        </Link>
-
-        {user ? (
-          <Link
-            href="/profil"
-            className={`nav-item ${pathname === "/profil" ? "active" : ""}`}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "3px",
-              color:
-                pathname === "/profil" ? "var(--primary-orange)" : "#B0B0C0",
-              textDecoration: "none",
-              fontSize: "9.5px",
-            }}
-          >
-            <i className="fa-solid fa-user" style={{ fontSize: "17px" }}></i>
-            <span>Profil</span>
-          </Link>
-        ) : (
           <button
             type="button"
-            onClick={() => {
-              modalOnCloseRef.current = null;
-              setAuthPromptMessage(null);
-              setIsModalOpen(true);
-              setAuthTab("login");
-            }}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "3px",
-              background: "transparent",
-              border: "none",
-              color: "#B0B0C0",
-              fontSize: "9.5px",
-            }}
+            className="mobile-drawer-close"
+            aria-label="Zatvori meni"
+            onClick={() => setMobileMenuOpen(false)}
           >
-            <i
-              className="fa-solid fa-right-to-bracket"
-              style={{ fontSize: "17px" }}
-            ></i>
-            <span>Prijava</span>
+            <i className="fa-solid fa-xmark"></i>
           </button>
+        </div>
+
+        <div className="mobile-drawer-section-label">Navigacija</div>
+        <div className="mobile-drawer-nav">
+          {navLinks.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`mobile-drawer-link ${pathname === item.href ? "active" : ""}`}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <i className={`fa-solid ${item.icon}`}></i>
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </div>
+
+        <div className="mobile-drawer-divider" />
+
+        {user ? (
+          <>
+            <div className="mobile-drawer-section-label">Moj nalog</div>
+            <div className="mobile-drawer-nav">
+              {userRole === "admin" && (
+                <Link
+                  href="/admin"
+                  className={`mobile-drawer-link ${pathname === "/admin" ? "active" : ""}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <i
+                    className="fa-solid fa-shield-halved"
+                    style={{ color: "#FFD700" }}
+                  ></i>
+                  <span>Admin panel</span>
+                </Link>
+              )}
+              <Link
+                href="/dodaj"
+                className={`mobile-drawer-link ${pathname === "/dodaj" ? "active" : ""}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <i className="fa-solid fa-plus"></i>
+                <span>Dodaj oglas</span>
+              </Link>
+              <Link
+                href="/korpa"
+                className={`mobile-drawer-link ${pathname === "/korpa" ? "active" : ""}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <i className="fa-solid fa-cart-shopping"></i>
+                <span>Korpa</span>
+                <span className="mobile-drawer-badge">{brojUKorpi}</span>
+              </Link>
+              <Link
+                href="/poruke"
+                className={`mobile-drawer-link ${pathname === "/poruke" ? "active" : ""}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <i className="fa-solid fa-comment-dots"></i>
+                <span>Poruke</span>
+              </Link>
+              <Link
+                href="/profil"
+                className={`mobile-drawer-link ${pathname === "/profil" ? "active" : ""}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <i className="fa-solid fa-user"></i>
+                <span>Moj profil ({punoIme})</span>
+              </Link>
+            </div>
+
+            {notifikacije.length > 0 && (
+              <>
+                <div className="mobile-drawer-divider" />
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "0 6px",
+                  }}
+                >
+                  <span
+                    className="mobile-drawer-section-label"
+                    style={{ padding: 0 }}
+                  >
+                    Notifikacije {neprocitane > 0 ? `(${neprocitane})` : ""}
+                  </span>
+                  {neprocitane > 0 && (
+                    <button
+                      type="button"
+                      onClick={oznaciSveProcitano}
+                      className="notif-mark-all"
+                    >
+                      Označi sve
+                    </button>
+                  )}
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                  }}
+                >
+                  {notifikacije.slice(0, 5).map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => oznaciKaoProcitano(n.id)}
+                      className={`notif-item ${!n.procitano ? "unread" : ""}`}
+                      style={{ borderRadius: "12px", padding: "10px 12px" }}
+                    >
+                      <div className="notif-content">
+                        <div
+                          className="notif-item-title"
+                          style={{
+                            color: !n.procitano ? "#fff" : "#d1d5db",
+                            fontWeight: !n.procitano ? 700 : 600,
+                          }}
+                        >
+                          {n.naslov}
+                        </div>
+                        <div className="notif-item-body">{n.sadrzaj}</div>
+                      </div>
+                      {!n.procitano && <span className="notif-unread-dot" />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            <div className="mobile-drawer-auth">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="btn-login"
+                style={{
+                  width: "100%",
+                  color: "#ff6b6b",
+                  borderColor: "rgba(255, 90, 79, 0.35)",
+                  padding: "12px",
+                }}
+              >
+                <i
+                  className="fa-solid fa-right-from-bracket"
+                  style={{ marginRight: "8px" }}
+                ></i>
+                Odjavi se
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="mobile-drawer-auth">
+            <button
+              type="button"
+              className="btn-login"
+              style={{ width: "100%", padding: "12px" }}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                modalOnCloseRef.current = null;
+                setAuthPromptMessage(null);
+                setIsModalOpen(true);
+                setAuthTab("login");
+              }}
+            >
+              Prijava
+            </button>
+            <button
+              type="button"
+              className="btn-register"
+              style={{ width: "100%", padding: "12px" }}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                modalOnCloseRef.current = null;
+                setAuthPromptMessage(null);
+                setIsModalOpen(true);
+                setAuthTab("register");
+              }}
+            >
+              Registracija
+            </button>
+          </div>
         )}
-      </nav>
+      </aside>
 
       {/* MODAL ZA PRIJAVU I REGISTRACIJU */}
       <div
