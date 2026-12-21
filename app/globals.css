@@ -19,6 +19,11 @@
   --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
+html {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -30,7 +35,7 @@ body {
   background-color: var(--bg-dark);
   color: var(--text-white);
   line-height: 1.5;
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
   min-height: 100vh;
   padding-top: 80px;
@@ -1226,12 +1231,64 @@ select option {
 }
 
 /* =========================================
-   16. POPRAVKA ZA MOBILNI (body padding i chat prikaz)
+   16. POPRAVKA ZA MOBILNI (body padding, overflow i chat prikaz)
    ========================================= */
 @media (max-width: 767px) {
+  html,
+  body {
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
   body {
     padding-top: 76px !important;
     padding-bottom: 40px !important;
+  }
+
+  .main-content,
+  .hero-section,
+  .hero-text,
+  .search-container,
+  .section-header,
+  .listings-grid,
+  .listing-card {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .hero-text h2 {
+    font-size: 28px;
+    overflow-wrap: anywhere;
+  }
+
+  .search-container {
+    width: 100%;
+  }
+
+  .search-container input {
+    min-width: 0;
+    padding: 12px 10px 12px 42px;
+    font-size: 14px;
+  }
+
+  .search-btn {
+    padding: 11px 16px;
+    font-size: 13px;
+  }
+
+  .categories-section {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .cat-card {
+    min-width: 0;
+    padding: 14px 10px;
+  }
+
+  .listing-card {
+    padding: 18px;
+    border-radius: 20px;
   }
 
   .mobile-back-btn {
