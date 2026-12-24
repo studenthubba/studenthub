@@ -15,6 +15,8 @@ const BRZI_PRIJEDLOZI = [
   "Preporuči mi aktuelne oglase ili skripte na platformi.",
 ];
 
+const BUBBLE_CLOSE_MS = 210;
+
 function trenutnoVrijeme(): string {
   return new Date().toLocaleTimeString("bs-BA", {
     hour: "2-digit",
@@ -94,6 +96,9 @@ function renderFormattedMessage(rawText: string): React.ReactNode {
 
 export default function AiAsistent() {
   const [otvoreno, setOtvoreno] = useState(false);
+  const [prikazanPanel, setPrikazanPanel] = useState(false);
+  const [zatvaraSe, setZatvaraSe] = useState(false);
+  const [bubblePulse, setBubblePulse] = useState(false);
   const [unos, setUnos] = useState("");
   const [kucaOdgovor, setKucaOdgovor] = useState(false);
   const [poslatPrviPrompt, setPoslatPrviPrompt] = useState(false);
@@ -111,6 +116,8 @@ export default function AiAsistent() {
 
   const krajListeRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeTimeoutRef = useRef<number | null>(null);
+  const pulseTimeoutRef = useRef<number | null>(null);
   const porukeRef = useRef<Poruka[]>(poruke);
   porukeRef.current = poruke;
 
@@ -121,12 +128,60 @@ export default function AiAsistent() {
     startHeight: number;
   } | null>(null);
 
-  useEffect(() => {
+  const trigerujBubblePulse = useCallback(() => {
+    setBubblePulse(false);
+    if (pulseTimeoutRef.current !== null) {
+      window.clearTimeout(pulseTimeoutRef.current);
+    }
+    requestAnimationFrame(() => {
+      setBubblePulse(true);
+      pulseTimeoutRef.current = window.setTimeout(() => {
+        setBubblePulse(false);
+      }, 480);
+    });
+  }, []);
+
+  const otvoriPanel = useCallback(() => {
+    if (closeTimeoutRef.current !== null) {
+      window.clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+    setZatvaraSe(false);
+    setPrikazanPanel(true);
+    setOtvoreno(true);
+    trigerujBubblePulse();
+  }, [trigerujBubblePulse]);
+
+  const zatvoriPanel = useCallback(() => {
+    if (!prikazanPanel) return;
+    setOtvoreno(false);
+    setZatvaraSe(true);
+    trigerujBubblePulse();
+
+    if (closeTimeoutRef.current !== null) {
+      window.clearTimeout(closeTimeoutRef.current);
+    }
+    closeTimeoutRef.current = window.setTimeout(() => {
+      setPrikazanPanel(false);
+      setZatvaraSe(false);
+      closeTimeoutRef.current = null;
+    }, BUBBLE_CLOSE_MS);
+  }, [prikazanPanel, trigerujBubblePulse]);
+
+  const togglePanel = useCallback(() => {
     if (otvoreno) {
+      zatvoriPanel();
+    } else {
+      otvoriPanel();
+    }
+  }, [otvoreno, otvoriPanel, zatvoriPanel]);
+
+  useEffect(() => {
+    if (otvoreno && prikazanPanel && !zatvaraSe) {
       krajListeRef.current?.scrollIntoView({ behavior: "smooth" });
       inputRef.current?.focus();
     }
-  }, [poruke, kucaOdgovor, otvoreno]);
+  }, [poruke, kucaOdgovor, otvoreno, prikazanPanel, zatvaraSe]);
 
   const handleResizeMove = useCallback((e: PointerEvent) => {
     const state = resizeStateRef.current;
@@ -158,6 +213,12 @@ export default function AiAsistent() {
 
   useEffect(() => {
     return () => {
+      if (closeTimeoutRef.current !== null) {
+        window.clearTimeout(closeTimeoutRef.current);
+      }
+      if (pulseTimeoutRef.current !== null) {
+        window.clearTimeout(pulseTimeoutRef.current);
+      }
       window.removeEventListener("pointermove", handleResizeMove);
       window.removeEventListener("pointerup", stopResize);
     };
@@ -263,12 +324,54 @@ export default function AiAsistent() {
   return (
     <>
       <style jsx>{`
-        @keyframes aiWidgetFadeIn {
-          from {
+        @keyframes aiBubblePopIn {
+          0% {
             opacity: 0;
-            transform: translateY(12px) scale(0.97);
+            transform: translate3d(16px, 22px, 0) scale(0.28);
+            border-radius: 44px;
           }
-          to {
+          65% {
+            opacity: 1;
+            transform: translate3d(-2px, -3px, 0) scale(1.035);
+            border-radius: 24px;
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 22px;
+          }
+        }
+
+        @keyframes aiBubblePopOut {
+          0% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            border-radius: 22px;
+          }
+          100% {
+            opacity: 0;
+            transform: translate3d(18px, 24px, 0) scale(0.26);
+            border-radius: 48px;
+          }
+        }
+
+        @keyframes aiFabRipple {
+          0% {
+            opacity: 0.72;
+            transform: scale(0.95);
+          }
+          100% {
+            opacity: 0;
+            transform: scale(1.75);
+          }
+        }
+
+        @keyframes aiMsgBubbleIn {
+          0% {
+            opacity: 0;
+            transform: translateY(8px) scale(0.92);
+          }
+          100% {
             opacity: 1;
             transform: translateY(0) scale(1);
           }
@@ -298,16 +401,34 @@ export default function AiAsistent() {
             0 12px 28px rgba(0, 0, 0, 0.45),
             0 0 22px rgba(255, 87, 34, 0.45);
           transition:
-            transform 0.2s ease,
+            transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
             box-shadow 0.2s ease,
             filter 0.2s ease;
         }
 
+        .ai-fab-btn::after {
+          content: "";
+          position: absolute;
+          inset: -2px;
+          border-radius: 50%;
+          border: 2px solid rgba(255, 133, 71, 0.75);
+          opacity: 0;
+          pointer-events: none;
+        }
+
+        .ai-fab-btn.pulse::after {
+          animation: aiFabRipple 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
         .ai-fab-btn:hover {
-          transform: translateY(-2px) scale(1.04);
+          transform: translateY(-2px) scale(1.05);
           box-shadow:
             0 16px 34px rgba(0, 0, 0, 0.55),
             0 0 28px rgba(255, 87, 34, 0.65);
+        }
+
+        .ai-fab-btn:active {
+          transform: scale(0.9);
         }
 
         .ai-chat-panel {
@@ -328,7 +449,14 @@ export default function AiAsistent() {
           display: flex;
           flex-direction: column;
           overflow: hidden;
-          animation: aiWidgetFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+          transform-origin: 100% 100%;
+          will-change: transform, opacity, border-radius;
+          animation: aiBubblePopIn 0.34s cubic-bezier(0.34, 1.48, 0.64, 1) both;
+        }
+
+        .ai-chat-panel.closing {
+          pointer-events: none;
+          animation: aiBubblePopOut 0.21s cubic-bezier(0.4, 0, 0.8, 0.4) both;
         }
 
         .ai-resize-handle {
@@ -444,16 +572,19 @@ export default function AiAsistent() {
           flex-direction: column;
           max-width: 88%;
           gap: 3px;
+          animation: aiMsgBubbleIn 0.24s cubic-bezier(0.34, 1.35, 0.64, 1) both;
         }
 
         .ai-msg-row.user {
           align-self: flex-end;
           align-items: flex-end;
+          transform-origin: 100% 100%;
         }
 
         .ai-msg-row.assistant {
           align-self: flex-start;
           align-items: flex-start;
+          transform-origin: 0% 100%;
         }
 
         .ai-msg-bubble {
@@ -603,6 +734,15 @@ export default function AiAsistent() {
           cursor: not-allowed;
         }
 
+        @media (prefers-reduced-motion: reduce) {
+          .ai-chat-panel,
+          .ai-chat-panel.closing,
+          .ai-fab-btn.pulse::after,
+          .ai-msg-row {
+            animation: none !important;
+          }
+        }
+
         @media (max-width: 768px) {
           .ai-fab-btn {
             bottom: 76px;
@@ -626,9 +766,9 @@ export default function AiAsistent() {
         }
       `}</style>
 
-      {otvoreno && (
+      {prikazanPanel && (
         <section
-          className="ai-chat-panel"
+          className={`ai-chat-panel ${zatvaraSe ? "closing" : ""}`}
           style={{
             width: `${panelSize.width}px`,
             height: `${panelSize.height}px`,
@@ -658,7 +798,7 @@ export default function AiAsistent() {
             <button
               type="button"
               className="ai-close-btn"
-              onClick={() => setOtvoreno(false)}
+              onClick={zatvoriPanel}
               aria-label="Zatvori AI asistenta"
               title="Zatvori"
             >
@@ -737,8 +877,8 @@ export default function AiAsistent() {
 
       <button
         type="button"
-        className="ai-fab-btn"
-        onClick={() => setOtvoreno((prev) => !prev)}
+        className={`ai-fab-btn ${bubblePulse ? "pulse" : ""}`}
+        onClick={togglePanel}
         aria-label={otvoreno ? "Sakrij AI asistenta" : "Otvori AI asistenta"}
         title={otvoreno ? "Zatvori AI asistenta" : "Pitaj AI asistenta"}
       >
